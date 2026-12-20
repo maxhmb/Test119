@@ -1,4 +1,5 @@
-"name": "base44-app",
+{
+  "name": "base44-app",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -94,4 +95,3 @@
     "vite": "^6.1.0"
   }
 }
-
