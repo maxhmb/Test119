@@ -1,0 +1,43 @@
+{
+  "name": "LiveSession",
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "The permanent broadcast key for one Pinpoint user - the same key for every game they broadcast"
+    },
+    "state": {
+      "type": "object",
+      "description": "The whole scoreboard snapshot: games, frames, settings, names, stats and popups"
+    },
+    "updatedBy": {
+      "type": "string",
+      "description": "Where the last update came from - desktop or scorekeeper"
+    }
+  },
+  "required": [
+    "key"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
