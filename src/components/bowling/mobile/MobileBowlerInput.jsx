@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { firstOpenFrame, nextEmptyRoll, pinsInRack } from '../rollInput';
 
 // The keypad the scorekeeper taps. A number is the pins knocked down on that ball - the box
 // itself keeps the running count the scorecard has always held, so a phone and the desktop
-// store exactly the same thing.
-const KEYPAD = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'X', '0', '/'];
+// store exactly the same thing. A strike and a spare are marks, so they have a box of their own.
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '0', 'X'];
 
 const shown = (value) => {
   if (value === undefined || value === '') return '';
@@ -13,58 +13,79 @@ const shown = (value) => {
   return String(value);
 };
 
-// One bowler's ball entry: the frame they are on, its three boxes and the keypad. Any box can
-// be tapped, and the arrows beside the name walk to the bowler either side of this one, so a
-// wrong score is always in reach.
-export default function MobileBowlerInput({ gameIndex, player, label, laneSide = 'left', compact = false, onFrameChange, onStepBowler, onFlipLane }) {
+// One bowler's ball entry: the frame they are on, its three boxes and the keypad. The frame is
+// read off the sheet itself, so the card always sits on the ball that needs filling in - a tap on
+// another frame is a correction, and it lets go as soon as a ball lands or the turn comes round.
+export default function MobileBowlerInput({ gameIndex, player, label, laneSide = 'left', compact = false, turnKey, onFrameChange, onStepBowler, onFlipLane }) {
   const frames = player?.frames || [];
-  const [picked, setPicked] = useState({ frame: null, box: null });
+  const [correction, setCorrection] = useState(null);
 
-  const frameIndex = picked.frame === null ? firstOpenFrame(frames) : Math.min(picked.frame, 9);
+  const framesKey = frames.map((frame) => (frame || []).join('|')).join('/');
+  useEffect(() => {
+    setCorrection(null);
+  }, [framesKey, turnKey]);
+
+  const autoFrame = firstOpenFrame(frames);
+  const frameIndex = correction ? Math.min(correction.frame, 9) : autoFrame;
   const rolls = frames[frameIndex] || [];
   const openBox = nextEmptyRoll(rolls, frameIndex);
-  const box = picked.box === null ? Math.max(0, openBox) : Math.min(picked.box, 2);
+  const box = correction && correction.box !== null && correction.frame === frameIndex
+    ? Math.min(correction.box, 2)
+    : Math.max(0, openBox);
 
   const base = pinsInRack(rolls.slice(0, box));
 
-  const stepFrame = (delta) => {
-    setPicked({ frame: Math.max(0, Math.min(9, frameIndex + delta)), box: null });
+  const pick = (frame, boxIndex) => setCorrection({ frame, box: boxIndex });
+  const stepFrame = (delta) => pick(Math.max(0, Math.min(9, frameIndex + delta)), null);
+
+  const lastFilled = () => {
+    for (let i = 2; i >= 0; i--) {
+      if (rolls[i] !== undefined && rolls[i] !== '') return i;
+    }
+    return -1;
   };
 
-  const writeBox = (value) => {
+  // Outside the tenth a strike is the frame's first ball and a spare its second, whatever box the
+  // cursor happens to be on. The tenth frame follows its own balls in order.
+  const strikeBox = () => (frameIndex === 9 ? box : 0);
+  // An untouched box is a ball that knocked nothing down, so a spare needs no zero typed in
+  // before it - the first ball of an empty frame is already a zero
+  const spareBox = () => {
+    const last = lastFilled();
+    if (last > 1) return -1;
+    if (last < 0) return 1;
+    const value = rolls[last];
+    if (value === 'X' || value === '/' || Number(value) >= 10) return -1;
+    return last + 1;
+  };
+
+  const writeBox = (value, atBox) => {
     const next = [...rolls];
     while (next.length < 3) next.push('');
-    next[box] = value;
+    // Every box before this one has already been bowled - an untouched one is a zero, so a
+    // spare can go straight into the second ball without a count being typed first
+    for (let i = 0; i < atBox; i++) if (next[i] === undefined || next[i] === '') next[i] = 0;
+    next[atBox] = value;
     // Anything after the ball just changed is re-entered from here
-    for (let i = box + 1; i < 3; i++) next[i] = '';
-
+    for (let i = atBox + 1; i < 3; i++) next[i] = '';
     onFrameChange(gameIndex, 0, frameIndex, next);
-
-    // Jumping ahead stays put - only a ball written in the natural order moves the cursor on
-    if (box !== openBox) {
-      setPicked({ frame: frameIndex, box });
-      return;
-    }
-
-    const stillOpen = nextEmptyRoll(next, frameIndex);
-    if (stillOpen >= 0) setPicked({ frame: frameIndex, box: stillOpen });
-    else if (frameIndex < 9) setPicked({ frame: frameIndex + 1, box: null });
-    else setPicked({ frame: frameIndex, box: 2 });
   };
 
-  const enterPins = (pins) => writeBox(base + pins);
-
   const keyDisabled = (key) => {
-    if (key === 'X') return base !== 0;
-    if (key === '/') return base >= 10;
+    if (key === 'X') return pinsInRack(rolls.slice(0, strikeBox())) !== 0;
+    // A 10 is all ten pins down on the ball being entered - the first ball of a frame it is a
+    // strike, the second it is a spare, and it stays in the box the cursor is on
+    if (key === '10') return openBox < 0;
+    if (key === '/') return spareBox() < 0;
     return base + Number(key) > 10;
   };
 
   const pressKey = (key) => {
     if (keyDisabled(key)) return;
-    if (key === 'X') writeBox('X');
-    else if (key === '/') writeBox('/');
-    else enterPins(Number(key));
+    if (key === 'X') writeBox('X', strikeBox());
+    else if (key === '10') writeBox(10, box);
+    else if (key === '/') writeBox('/', spareBox());
+    else writeBox(base + Number(key), box);
   };
 
   const keySize = compact ? 'h-9 text-base' : 'h-12 text-lg';
@@ -151,7 +172,7 @@ export default function MobileBowlerInput({ gameIndex, player, label, laneSide =
           <button
             key={i}
             type="button"
-            onClick={() => setPicked({ frame: frameIndex, box: i })}
+            onClick={() => pick(frameIndex, i)}
             className={`flex-1 ${boxSize} rounded-lg border font-bold tabular-nums transition-colors ${
               i === box ? 'border-slate-800 bg-slate-100 text-slate-900' : 'border-slate-200 bg-white text-slate-700'
             }`}
@@ -166,7 +187,7 @@ export default function MobileBowlerInput({ gameIndex, player, label, laneSide =
       </p>
 
       <div className="mt-1.5 grid grid-cols-4 gap-1">
-        {KEYPAD.map((key) => {
+        {KEYS.map((key) => {
           const disabled = keyDisabled(key);
           return (
             <button
@@ -188,7 +209,20 @@ export default function MobileBowlerInput({ gameIndex, player, label, laneSide =
 
       <button
         type="button"
-        onClick={() => writeBox('')}
+        disabled={keyDisabled('/')}
+        onClick={() => pressKey('/')}
+        className={`mt-1 w-full ${keySize} rounded-lg border font-bold transition-colors ${
+          keyDisabled('/')
+            ? 'border-slate-100 bg-slate-50 text-slate-300'
+            : 'border-slate-200 bg-slate-50 text-slate-800 active:bg-slate-200'
+        }`}
+      >
+        /
+      </button>
+
+      <button
+        type="button"
+        onClick={() => writeBox('', box)}
         disabled={rolls[box] === undefined || rolls[box] === ''}
         className={`mt-1.5 w-full ${compact ? 'h-8 text-[11px]' : 'h-10 text-xs'} rounded-lg border border-slate-200 bg-white font-semibold text-slate-600 disabled:opacity-40`}
       >
