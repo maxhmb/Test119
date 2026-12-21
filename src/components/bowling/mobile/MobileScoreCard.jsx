@@ -107,6 +107,7 @@ export default function MobileScoreCard({
             label={teamLabel(index)}
             laneSide={laneSides[index]?.[0] || 'left'}
             compact={compact}
+            turnKey={liveKey}
             onFrameChange={onFrameChange}
             onStepBowler={(delta) => stepBowler(position, delta)}
             onFlipLane={onFlipLane}
