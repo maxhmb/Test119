@@ -39,6 +39,8 @@ export default function MobileScoreView({
   onSettingsChange,
   onFlipLane,
   onFormatChange,
+  gameType = 'duckpin',
+  onGameTypeChange,
   onEventNameChange,
   onTickerTextChange,
   onClearScores,
@@ -119,6 +121,8 @@ export default function MobileScoreView({
             teamWls={teamWls}
             teamHandicaps={teamHandicaps}
             onFormatChange={onFormatChange}
+            gameType={gameType}
+            onGameTypeChange={onGameTypeChange}
             onEventNameChange={onEventNameChange}
             onTickerTextChange={onTickerTextChange}
             onTeamNameChange={onTeamNameChange}
