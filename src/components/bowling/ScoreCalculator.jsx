@@ -1,8 +1,10 @@
-// Duckpin bowling scoring calculator
-// Rules: 3 balls per frame, 10 frames
+// Bowling scoring calculator - duckpin and ten-pin
+// Duckpin rules: 3 balls per frame, 10 frames. Ten-pin rules: 2 balls per frame, the same
+// strike and spare bonuses, and an open frame settled on its second ball.
 // Strike (X) = 10 pins on first ball, bonus = next 2 balls
 // Spare = 10 pins on first TWO balls only, bonus = next 1 ball
-// If you knock down all 10 on 3rd ball, it's just 10 points, NO bonus
+// If you knock down all 10 on 3rd ball (duckpin), it's just 10 points, NO bonus
+import { isTenPin } from './gameRules';
 
 export function parseRoll(roll, previousRolls = []) {
   if (roll === '' || roll === undefined) return null;
@@ -158,8 +160,11 @@ export function calculateFrameScores(frames) {
         continue;
       }
 
-      // Open frame - the last filled box is the frame's running total
-      if (box3Empty) {
+      // Open frame - the last filled box is the frame's running total. A ten-pin tenth with no
+      // mark in it is open once two balls are in, with no third ball to wait for - a strike or
+      // a spare there still has its bonus balls to come
+      const openTenthDone = isTenPin() && tenthBalls.length >= 2 && !isStrike && !isSpare;
+      if (box3Empty && !openTenthDone) {
         scores.push(null);
         continue;
       }
@@ -243,16 +248,8 @@ export function calculateFrameScores(frames) {
       runningTotal += 10 + nextRolls[0];
       scores.push(runningTotal);
     } else {
-      // Open frame - need all 3 balls to score
-      if (roll2 === null) {
-        scores.push(null);
-        continue;
-      }
-      if (roll3 === null) {
-        scores.push(null);
-        continue;
-      }
-      // The boxes are a running pin count - the last filled box is the frame total
+      // Open frame - the boxes are a running pin count, and a box nobody typed into is a 0, so
+      // the frame is worth the pins entered and settles without waiting for that last box
       const totalPins = frameBalls.reduce((sum, ball) => sum + ball, 0);
       runningTotal += totalPins;
       scores.push(runningTotal);
@@ -362,7 +359,9 @@ export function getPostedTotal(frames = []) {
 }
 
 // A mark still waiting on its bonus balls puts its ten on the board straight away, so a fresh
-// strike reads "10+" instead of "0+" - open frames still only count once they settle
+// strike reads "10+" instead of "0+" - and the bonus balls already bowled count with it, so a
+// double is worth 30, not 20: the second strike is also the first one's first bonus ball.
+// Open frames still only count once they settle
 export function getPendingMarkPins(frames = []) {
   const scores = calculateFrameScores(frames);
   return frames.reduce((sum, frame, index) => {
@@ -370,7 +369,10 @@ export function getPendingMarkPins(frames = []) {
     const balls = getFrameBalls(frame);
     const isStrike = balls.length >= 1 && balls[0] === 10;
     const isSpare = balls.length >= 2 && balls[0] + balls[1] === 10;
-    return sum + (isStrike || isSpare ? 10 : 0);
+    if (!isStrike && !isSpare) return sum;
+    const bonus = getNextRolls(frames, index, isStrike ? 2 : 1)
+      .reduce((total, ball) => total + (ball || 0), 0);
+    return sum + 10 + bonus;
   }, 0);
 }
 
