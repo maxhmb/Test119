@@ -1,6 +1,7 @@
 import React from 'react';
 import { Input } from "@/components/ui/input";
 import { isRollDisabled } from './rollInput';
+import { frameBoxCount } from './gameRules';
 
 export default function FrameInput({ 
   frameIndex, 
@@ -19,6 +20,8 @@ export default function FrameInput({
     }
   };
 
+  const boxCount = frameBoxCount(frameIndex);
+
   const getRollDisplay = (rollIndex) => {
     const roll = rolls[rollIndex];
     if (roll === undefined || roll === '') return '';
@@ -33,9 +36,9 @@ export default function FrameInput({
       className="flex flex-col"
       style={{ width: '100%' }}
     >
-      {/* Roll inputs row */}
+      {/* Roll inputs row - ten-pin draws two boxes a frame, duckpin three */}
       <div className="flex">
-        {[0, 1, 2].map((rollIndex) => {
+        {Array.from({ length: boxCount }, (_, rollIndex) => {
           const disabled = isRollDisabled(rolls, frameIndex, rollIndex);
           
           return (
@@ -43,7 +46,7 @@ export default function FrameInput({
               key={rollIndex}
               className="flex-1 flex items-center justify-center"
               style={{
-                borderRight: rollIndex < 2 ? `${settings.borderWidth}px solid ${settings.borderColor}` : 'none',
+                borderRight: rollIndex < boxCount - 1 ? `${settings.borderWidth}px solid ${settings.borderColor}` : 'none',
                 height: '24px',
                 backgroundColor: disabled ? 'rgba(0,0,0,0.05)' : 'transparent',
               }}
