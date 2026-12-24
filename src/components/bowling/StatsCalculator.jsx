@@ -3,6 +3,7 @@ import { calculateFrameScores, getDisplayTotal, getTotalScore, parseRoll, getFra
 import { getHandicap } from './handicap';
 import { randomStatMessage, ordinal } from './statCatalog';
 import { pinsStillNeeded, freshRackNext, markAndPins } from './winNeeds';
+import { isTenPin } from './gameRules';
 
 // Which games make up each team, per match format
 export const TEAM_LAYOUTS = {
@@ -56,8 +57,11 @@ export function getFramePins(frame = []) {
 
   if (balls.length >= 2 && balls[0] + balls[1] === 10) return 10;
 
-  // The last filled box holds the frame total
-  if (isEmptyRoll(b3)) return null;
+  // The last filled box holds the frame total. In ten-pin an open frame is complete on its
+  // second ball, with no third box to wait for
+  if (isEmptyRoll(b3)) {
+    return isTenPin() && balls.length >= 2 ? balls.reduce((sum, ball) => sum + ball, 0) : null;
+  }
   return balls.reduce((sum, ball) => sum + ball, 0);
 }
 
@@ -112,6 +116,8 @@ function padFrame(balls = []) {
   if (out[0] === 10) return [10];
   if (out.length === 1) return [out[0], 10 - out[0]];
   if (out[0] + out[1] === 10) return out.slice(0, 2);
+  // A ten-pin frame has no ball after its second
+  if (isTenPin()) return out.slice(0, 2);
   if (out.length === 2) return [...out, Math.max(0, 10 - out[0] - out[1])];
   return out;
 }
@@ -134,7 +140,10 @@ function padTenth(balls = []) {
     return out;
   }
   if (out.length === 1) return [out[0], 10 - out[0], 10];
-  if (out.length === 2) return [...out, Math.max(0, 10 - out[0] - out[1])];
+  // An open ten-pin tenth is finished on its second ball
+  if (out.length === 2) {
+    return isTenPin() ? out : [...out, Math.max(0, 10 - out[0] - out[1])];
+  }
   return out;
 }
 
@@ -153,9 +162,12 @@ export function maxFinalScore(player, extraBalls = []) {
 
   for (let i = 0; i < 10; i++) {
     const balls = getFrameBalls(frames[i] || []);
-    // The tenth carries its own bonus balls, so it is only done once all three are in -
-    // a strike on its first ball is not the end of the frame
-    const done = i === 9 ? balls.length >= 3 : isFrameComplete(frames[i] || []);
+    // The tenth carries its own bonus balls, so it is only done once those are in - a strike
+    // on its first ball is not the end of the frame. An open ten-pin tenth is done on its second
+    const marked = balls[0] === 10 || (balls.length >= 2 && balls[0] + balls[1] === 10);
+    const done = i === 9
+      ? balls.length >= 3 || (isTenPin() && balls.length >= 2 && !marked)
+      : isFrameComplete(frames[i] || []);
     frames[i] = done
       ? ballsToBoxes(balls)
       : ballsToBoxes(i === 9 ? padTenth(balls) : padFrame(balls));
@@ -344,15 +356,21 @@ export function calculateTeamStats(players = [], playerStats = null) {
 /* --------------------------- selectable entries --------------------------- */
 
 // Whether the bowler is through with a frame - a strike or a spare ends one at once, an
-// open frame only on its third ball. The tenth carries its own bonus balls, so it is only
-// through once all three are in.
+// open frame on its last ball. The tenth carries its own bonus balls, so it is only through
+// once those are in.
 function frameBowledOut(frame = [], index = 0) {
   const balls = getFrameBalls(frame);
   if (balls.length === 0) return true;
-  if (index === 9) return balls.length >= 3;
+  if (index === 9) {
+    if (balls.length >= 3) return true;
+    // A ten-pin tenth with no mark in it is through after two balls
+    const marked = balls[0] === 10 || (balls.length >= 2 && balls[0] + balls[1] === 10);
+    return isTenPin() && balls.length >= 2 && !marked;
+  }
   if (balls[0] === 10) return true;
   if (balls.length >= 2 && balls[0] + balls[1] === 10) return true;
-  return balls.length >= 3;
+  // A ten-pin frame has only two balls to give, so its second is the last
+  return balls.length >= (isTenPin() ? 2 : 3);
 }
 
 // The total a bowler had when the frame they are bowling began - everything thrown in that
@@ -757,4 +775,5 @@ export function getStatMessage(entry, statType) {
     default:
       return null;
   }
+}
 }
