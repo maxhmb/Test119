@@ -145,7 +145,7 @@ function recentMarks(participant, endFrame, span) {
 // its bonus balls puts up. A spare's bonus ball is also the first ball of the next frame, and
 // the ball by ball total counts it in both places - which is how a one pin lead once got said
 // as ten. Everything said about the gap between two sides is read off this, never that.
-function boardTotal(frames = []) {
+export function boardTotal(frames = []) {
   return getPostedTotal(frames) + getPendingMarkPins(frames);
 }
 
@@ -175,6 +175,10 @@ export function getRecommendedStats(model, options = {}) {
   // The ball that has just landed, and who threw it. A lead can only change hands on a ball,
   // so that ball is the only moment the lead stat is ever read at
   const lastBowlerKey = options.lastBowlerKey || null;
+  // The boards as they stood before the ball that has just landed, by bowler key. The desk
+  // knows them exactly; without them the sheet has to be re-scored with its last ball taken
+  // off, which is only right when that last ball is the one that has just landed
+  const previousBoards = options.previousBoards || null;
 
   const { bowlers = [], teams = [], pairs = [], complete = false, teamMode = false } = model;
   const found = [];
@@ -235,10 +239,12 @@ export function getRecommendedStats(model, options = {}) {
     if (!a || !b || (a.finished && b.finished)) return;
 
     // Nothing to read without knowing which ball has just landed - the lead is never worked
-    // out from the totals alone, or it ends up being called a frame after the fact
-    if (!lastBowlerKey) return;
-    const thrower = a.key === lastBowlerKey ? a : (b.key === lastBowlerKey ? b : null);
-    if (!thrower) return;
+    // out from the totals alone, or it ends up being called a frame after the fact. The desk
+    // hands in the boards from before the ball, which says the same thing without guessing
+    const thrower = lastBowlerKey
+      ? (a.key === lastBowlerKey ? a : (b.key === lastBowlerKey ? b : null))
+      : null;
+    if (!thrower && !previousBoards) return;
 
     // A side still owed pins off a mark has a total that is only a floor, so the lead between
     // the two of them is not knowable yet - and a lead that cannot be said as it happens is
@@ -257,22 +263,33 @@ export function getRecommendedStats(model, options = {}) {
     // numbers the board shows, handicap included, so the pins spoken are the pins the viewer
     // can count. The side that did not throw has not moved at all
     const boardOf = (side) => boardTotal(side.frames || []) + (side.handicap || 0);
-    const beforeOf = (side) => (
-      side.key === thrower.key
+    // The two sheets as they stood before this ball, and as they stand now - read off the
+    // numbers the board shows, handicap included, so the pins spoken are the pins the viewer
+    // can count. The boards from before the ball are used as the desk handed them over, so a
+    // ball entered anywhere on the sheet is read against what the board really said then
+    const beforeOf = (side) => {
+      const known = previousBoards ? previousBoards[side.key] : undefined;
+      if (known !== undefined) return known;
+      return side.key === thrower.key
         ? totalBeforeLastBall(side.frames || [], boardTotal) + (side.handicap || 0)
-        : boardOf(side)
-    );
+        : boardOf(side);
+    };
     const leadBetween = (mine, theirs) => (mine === theirs ? null : (mine > theirs ? a : b));
 
     const before = leadBetween(beforeOf(a), beforeOf(b));
     const now = leadBetween(boardOf(a), boardOf(b));
 
-    // Only the side that threw can take the lead on its own ball - anybody else in front is a
-    // lead that changed hands earlier, and that moment has gone
-    if (!now || now.key !== thrower.key) return;
+    // Level on the board - no lead to speak of
+    if (!now) return;
 
-    // Already in front before this ball - nothing has changed hands on it
-    if (before && before.key === thrower.key) return;
+    // The lead is only ever called when it has really changed hands. A side already in front
+    // that has just widened its lead - or had it cut to one pin - has taken nothing, and the
+    // gap on the board moving is not the lead moving
+    if (before && before.key === now.key) return;
+
+    // Without the boards from before the ball there is nothing to check a change of hands
+    // against, so only the side that threw can be said to have taken it
+    if (!previousBoards && (!thrower || now.key !== thrower.key)) return;
 
     const behind = now.key === a.key ? b : a;
     // The gap as the board reads it - a one pin lead is said as one pin
