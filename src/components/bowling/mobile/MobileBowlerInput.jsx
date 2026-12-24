@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { firstOpenFrame, nextEmptyRoll, pinsInRack } from '../rollInput';
+import { frameBoxCount, isTenPin } from '../gameRules';
 
 // The keypad the scorekeeper taps. A number is the pins knocked down on that ball - the box
 // itself keeps the running count the scorecard has always held, so a phone and the desktop
 // store exactly the same thing. A strike and a spare are marks, so they have a box of their own.
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '0', 'X'];
+// Ten-pin has no use for the 10 key - all ten on a ball is a strike or a spare, and those have
+// keys of their own
+const TEN_PIN_KEYS = KEYS.filter((key) => key !== '10');
 
 const shown = (value) => {
   if (value === undefined || value === '') return '';
@@ -28,6 +32,8 @@ export default function MobileBowlerInput({ gameIndex, player, label, laneSide =
   const autoFrame = firstOpenFrame(frames);
   const frameIndex = correction ? Math.min(correction.frame, 9) : autoFrame;
   const rolls = frames[frameIndex] || [];
+  // Ten-pin draws two boxes a frame, duckpin three - the tenth keeps its three either way
+  const boxCount = frameBoxCount(frameIndex);
   const openBox = nextEmptyRoll(rolls, frameIndex);
   const box = correction && correction.box !== null && correction.frame === frameIndex
     ? Math.min(correction.box, 2)
@@ -168,7 +174,7 @@ export default function MobileBowlerInput({ gameIndex, player, label, laneSide =
       </div>
 
       <div className="mt-1.5 flex gap-1.5">
-        {[0, 1, 2].map((i) => (
+        {Array.from({ length: boxCount }, (_, i) => (
           <button
             key={i}
             type="button"
@@ -187,7 +193,7 @@ export default function MobileBowlerInput({ gameIndex, player, label, laneSide =
       </p>
 
       <div className="mt-1.5 grid grid-cols-4 gap-1">
-        {KEYS.map((key) => {
+        {(isTenPin() ? TEN_PIN_KEYS : KEYS).map((key) => {
           const disabled = keyDisabled(key);
           return (
             <button
