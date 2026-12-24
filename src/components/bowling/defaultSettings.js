@@ -1,6 +1,8 @@
 // Every look-and-feel setting the scorebug starts from. The broadcast overlay and the scoring
 // page both read from this, so a game shared between two phones always draws the same board.
 export const DEFAULT_SETTINGS = {
+  // Which bowling the sheet scores - 'duckpin' (three balls a frame) or 'tenpin' (two)
+  gameType: 'duckpin',
   backgroundColor: '#ffffff',
   borderColor: '#1e293b',
   textColor: '#1e293b',
