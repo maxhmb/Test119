@@ -4,6 +4,7 @@ import BroadcastBoard from '@/components/bowling/BroadcastBoard';
 import FitScale from '@/components/bowling/FitScale';
 import { getUpGameIndexes } from '@/components/bowling/upNext';
 import { DEFAULT_SETTINGS } from '@/components/bowling/defaultSettings';
+import { setGameType } from '@/components/bowling/gameRules';
 import { loadLiveSession } from '@/lib/liveSession';
 
 // This URL is only ever a browser source: the page itself paints nothing, so the camera picture
@@ -71,6 +72,9 @@ export default function LiveBroadcast() {
     }),
     [state]
   );
+
+  // The overlay draws the game the sheet was scored by, so it reads the same rules it did
+  setGameType(settings.gameType || 'duckpin');
 
   const games = (state && state.games) || [];
   const matchFormat = (state && state.matchFormat) || '1v1';
