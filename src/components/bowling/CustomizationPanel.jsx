@@ -15,6 +15,8 @@ import { PinContext, FONTS } from './pinnedSettings';
 import { getPairCount, isSoloFormat } from './upNext';
 
 const DEFAULT_SETTINGS = {
+  // Which bowling the sheet scores - resetting the look leaves the game alone
+  gameType: 'duckpin',
   backgroundColor: '#ffffff',
   borderColor: '#1e293b',
   textColor: '#1e293b',
