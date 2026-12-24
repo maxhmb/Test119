@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Radio, Settings2 } from 'lucide-react';
 import BroadcastBoard from '@/components/bowling/BroadcastBoard';
 import FitScale from '@/components/bowling/FitScale';
-import InputPanel from '@/components/bowling/InputPanel';
+import InputPanel, { INPUT_SHEET_WIDTH } from '@/components/bowling/InputPanel';
 import CustomizationPanel from '@/components/bowling/CustomizationPanel';
 import StatsControlPanel from '@/components/bowling/StatsControlPanel';
 import PinnedSettingsBar from '@/components/bowling/PinnedSettingsBar';
@@ -15,10 +15,11 @@ import MobileScoreView from '@/components/bowling/MobileScoreView';
 import LiveBroadcastPanel from '@/components/bowling/LiveBroadcastPanel';
 import { getUpGameIndexes, getPairCount, isFrameDone } from '@/components/bowling/upNext';
 import { buildMatchModel } from '@/components/bowling/matchModel';
-import { getRecommendedStats } from '@/components/bowling/statRecommendations';
+import { getRecommendedStats, boardTotal } from '@/components/bowling/statRecommendations';
 import { useWordingVersion } from '@/components/bowling/statWording';
 import { TEAM_LAYOUTS } from '@/components/bowling/StatsCalculator';
 import { DEFAULT_SETTINGS } from '@/components/bowling/defaultSettings';
+import { setGameType, GAME_TYPE_OPTIONS, GAME_TYPES } from '@/components/bowling/gameRules';
 import { MATCH_FORMATS } from '@/components/bowling/matchFormats';
 import { getVisibleFrames } from '@/components/bowling/broadcastData';
 import { getLiveKey, loadLiveSession, saveLiveSession } from '@/lib/liveSession';
@@ -50,6 +51,10 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
   const isPhone = useIsMobile();
   const [games, setGames] = useState([createEmptyGame(0), createEmptyGame(1)]);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  // Every scoring helper reads the rules of the game being scored, so the sheet sets them
+  // before anything is drawn from it - a ten-pin sheet gives each frame two balls, a duckpin
+  // sheet three
+  setGameType(settings.gameType || 'duckpin');
   const [eventName, setEventName] = useState('');
   const [teamNames, setTeamNames] = useState(['', '', '', '']);
   const [teamWls, setTeamWls] = useState(['', '', '', '']);
@@ -127,6 +132,21 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
       games[i] || createEmptyGame(i)
     );
     setGames(newGames);
+  };
+
+  // Duckpins and ten-pins are scored the same way but a frame is given a different number of
+  // balls, so a sheet scored in one cannot be read as the other - the switch clears the scores
+  // and keeps the bowlers, the teams and the look
+  const handleGameTypeChange = (type) => {
+    if (type === (settings.gameType || 'duckpin')) return;
+    const scored = games.some((game) => game.players.some((player) => (
+      (player.frames || []).some((frame) => (frame || []).length > 0)
+    )));
+    if (scored && !window.confirm(
+      `Switch to ${GAME_TYPES[type].label}? Every score on the sheet is cleared.`
+    )) return;
+    setSettings((prev) => ({ ...prev, gameType: type }));
+    clearAllScores();
   };
 
   // One lane pair puts a single bowler on each lane, so the tournament order never plays out - the
@@ -247,15 +267,31 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
     );
   }, [matchModel]);
 
+  // What the board said before the ball that has just landed - the settled frames plus the ten
+  // a mark still waiting puts up, handicap included. Read off the sheet itself rather than
+  // guessed from it, so a lead is only ever called on the ball that really took it
+  const previousBoardsRef = useRef(null);
+  const previousBoards = useMemo(() => previousBoardsRef.current, [matchModel]);
+
+  useEffect(() => {
+    previousBoardsRef.current = Object.fromEntries(
+      matchModel.bowlers.map((bowler) => [
+        bowler.key,
+        boardTotal(bowler.frames || []) + (bowler.handicap || 0)
+      ])
+    );
+  }, [matchModel]);
+
   // The lead change is read straight off the sheet, so it is never missed by a render.
   // The wording version is a dependency so an edited stat is re-said straight away
   const wordingVersion = useWordingVersion();
   const recommendations = useMemo(
     () => getRecommendedStats(matchModel, {
       totalsAutoPlay: settings.totalsAutoPlay,
-      lastBowlerKey
+      lastBowlerKey,
+      previousBoards
     }),
-    [matchModel, wordingVersion, settings.totalsAutoPlay, lastBowlerKey]
+    [matchModel, wordingVersion, settings.totalsAutoPlay, lastBowlerKey, previousBoards]
   );
 
   // Which bar a stat belongs in - the side of the board its bowler stands on. A stat about a
@@ -797,6 +833,8 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
         onTeamHandicapChange={setTeamHandicap}
         onSettingsChange={setSettings}
         onFormatChange={handleFormatChange}
+        gameType={settings.gameType || 'duckpin'}
+        onGameTypeChange={handleGameTypeChange}
         onEventNameChange={setEventName}
         onTickerTextChange={setTickerText}
         onClearScores={clearAllScores}
@@ -826,87 +864,107 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
       >
         <div className="max-w-7xl mx-auto px-3 pt-2 pb-1 sm:py-1">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {/* Whatever the user pinned in the settings, kept at the head of the bar. On a
-                  phone it takes a row of its own that scrolls sideways, so every pinned control
-                  keeps its size and stays reachable instead of stacking into a tower */}
-              {settings.pinnedSettings?.length > 0 && (
-                <div className="relative z-10 w-full overflow-x-auto sm:w-auto">
-                  <div className="flex items-center gap-1 min-w-max">
-                    <PinnedSettingsBar settings={settings} onSettingsChange={setSettings} />
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 flex-wrap">
+              {/* The whole bar is one scaled block, laid out in two rows - whatever the user
+                  pinned on top, the match controls under it - so every button is the same size
+                  and the rows shrink together in a split screen instead of one part outrunning
+                  the other */}
+              <FitScale mode="width" maxScale={1} center={false} className="w-full">
+                <div className="flex flex-col items-start gap-1">
+                  {settings.pinnedSettings?.length > 0 && (
+                    <div className="relative z-10">
+                      <PinnedSettingsBar settings={settings} onSettingsChange={setSettings} />
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-1.5">
+                    {/* Match Format */}
+                    <Select value={matchFormat} onValueChange={handleFormatChange}>
+                      <SelectTrigger className="w-24 h-7 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(MATCH_FORMATS).map(([key, val]) => (
+                          <SelectItem key={key} value={key}>{val.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    {/* Duckpins or ten-pins - the sheet scores whichever is chosen */}
+                    <Select
+                      value={settings.gameType || 'duckpin'}
+                      onValueChange={handleGameTypeChange}
+                    >
+                      <SelectTrigger className="w-24 h-7 text-xs" title="Game type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {GAME_TYPE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    <Button
+                      onClick={clearAllScores}
+                      variant="outline"
+                      size="sm"
+                      title="Clear Scores"
+                      className="h-7 px-2 text-xs"
+                    >
+                      Clear Scores
+                    </Button>
+
+                    <Button
+                      onClick={clearScoresAndNames}
+                      variant="outline"
+                      size="sm"
+                      title="Clear scores and bowler names, keeping the teams"
+                      className="h-7 px-2 text-xs"
+                    >
+                      Clear Scores + Names
+                    </Button>
+
+                    <Button
+                      onClick={clearEverything}
+                      variant="outline"
+                      size="sm"
+                      title="Clear scores, HDCP and names"
+                      className="h-7 px-2 text-xs"
+                    >
+                      Clear All
+                    </Button>
+
+                    {/* Mobile Live Broadcast - the permanent overlay URL and the scorekeeper's code */}
+                    <Sheet>
+                      <SheetTrigger asChild>
+                        <Button variant="outline" size="sm" className="h-7 px-2 text-xs gap-1">
+                          <Radio className="w-3.5 h-3.5" />
+                          Mobile Live
+                        </Button>
+                      </SheetTrigger>
+                      <SheetContent className="overflow-y-auto">
+                        <LiveBroadcastPanel liveKey={liveKey} publishedAt={publishedAt} />
+                      </SheetContent>
+                    </Sheet>
+
+                    <Sheet>
+                      <SheetTrigger asChild>
+                        <Button
+                          variant="default"
+                          size="sm"
+                          className="h-7 w-7 p-0"
+                        >
+                          <Settings2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </SheetTrigger>
+                      <SheetContent className="overflow-y-auto">
+                        <CustomizationPanel settings={settings} onSettingsChange={setSettings} matchFormat={matchFormat} />
+                      </SheetContent>
+                    </Sheet>
                   </div>
                 </div>
-              )}
-
-              {/* Match Format */}
-              <Select value={matchFormat} onValueChange={handleFormatChange}>
-                <SelectTrigger className="w-24 h-7 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(MATCH_FORMATS).map(([key, val]) => (
-                    <SelectItem key={key} value={key}>{val.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Button
-                onClick={clearAllScores}
-                variant="outline"
-                size="sm"
-                title="Clear Scores"
-                className="h-7 px-2 text-xs"
-              >
-                Clear Scores
-              </Button>
-
-              <Button
-                onClick={clearScoresAndNames}
-                variant="outline"
-                size="sm"
-                title="Clear scores and bowler names, keeping the teams"
-                className="h-7 px-2 text-xs"
-              >
-                Clear Scores + Names
-              </Button>
-
-              <Button
-                onClick={clearEverything}
-                variant="outline"
-                size="sm"
-                title="Clear scores, HDCP and names"
-                className="h-7 px-2 text-xs"
-              >
-                Clear All
-              </Button>
-
-              {/* Mobile Live Broadcast - the permanent overlay URL and the scorekeeper's code */}
-              <Sheet>
-                <SheetTrigger asChild>
-                  <Button variant="outline" size="sm" className="h-7 px-2 text-xs gap-1">
-                    <Radio className="w-3.5 h-3.5" />
-                    Mobile Live
-                  </Button>
-                </SheetTrigger>
-                <SheetContent className="overflow-y-auto">
-                  <LiveBroadcastPanel liveKey={liveKey} publishedAt={publishedAt} />
-                </SheetContent>
-              </Sheet>
-
-              <Sheet>
-                <SheetTrigger asChild>
-                  <Button
-                    variant="default"
-                    size="sm"
-                    className="h-7 w-7 p-0"
-                  >
-                    <Settings2 className="w-3.5 h-3.5" />
-                  </Button>
-                </SheetTrigger>
-                <SheetContent className="overflow-y-auto">
-                  <CustomizationPanel settings={settings} onSettingsChange={setSettings} matchFormat={matchFormat} />
-                </SheetContent>
-              </Sheet>
+              </FitScale>
             </div>
           </div>
         </div>
@@ -927,7 +985,9 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
         {/* The broadcast itself - the same board the live overlay draws, so the streamer
             always sees what goes out. On a phone it is scaled down to the screen's width, so
             the far frames are never cut off. */}
-        <FitScale mode="width" maxScale={1} onResize={handleBoardResize}>
+        {/* Grows into the width the page has as well as shrinking to it, so the board and the
+            panels under it use the whole screen instead of sitting in a narrow column */}
+        <FitScale mode="width" maxScale={2} onResize={handleBoardResize}>
           <BroadcastBoard
             games={games}
             matchFormat={matchFormat}
@@ -965,30 +1025,34 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
           />
         </div>
 
-        {/* Input Panel - Bottom */}
+        {/* Input Panel - Bottom. Drawn at the sheet's full width and shrunk to whatever room it
+            has, the same way the broadcast is, so all ten frames stay side by side on screen
+            instead of sliding into a scroll bar in a split screen */}
         <div className="mt-1" style={columnStyle}>
-          <div className="overflow-auto">
-            <InputPanel
-              games={games}
-              matchFormat={matchFormat}
-              onNameChange={setPlayerName}
-              onInfoChange={setPlayerInfo}
-              onWlChange={setPlayerWl}
-              onRollChange={handleRollChange}
-              visibleFrames={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}
-              settings={settings}
-              teamNames={teamNames}
-              teamWls={teamWls}
-              teamHandicaps={teamHandicaps}
-              eventName={eventName}
-              onEventNameChange={setEventName}
-              onSwapGames={swapGames}
-              onSwapTeams={swapTeams}
-              onTeamNameChange={setTeamName}
-              onTeamWlChange={setTeamWl}
-              onTeamHandicapChange={setTeamHandicap}
-            />
-          </div>
+          <FitScale mode="width" maxScale={1}>
+            <div style={{ width: `${Math.max(INPUT_SHEET_WIDTH, boardWidth)}px` }}>
+              <InputPanel
+                games={games}
+                matchFormat={matchFormat}
+                onNameChange={setPlayerName}
+                onInfoChange={setPlayerInfo}
+                onWlChange={setPlayerWl}
+                onRollChange={handleRollChange}
+                visibleFrames={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}
+                settings={settings}
+                teamNames={teamNames}
+                teamWls={teamWls}
+                teamHandicaps={teamHandicaps}
+                eventName={eventName}
+                onEventNameChange={setEventName}
+                onSwapGames={swapGames}
+                onSwapTeams={swapTeams}
+                onTeamNameChange={setTeamName}
+                onTeamWlChange={setTeamWl}
+                onTeamHandicapChange={setTeamHandicap}
+              />
+            </div>
+          </FitScale>
         </div>
 
         {/* Introductions - one per named bowler, played on the bar above */}
