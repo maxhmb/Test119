@@ -6,11 +6,16 @@ import TeamHandicapBar from './TeamHandicapBar';
 import TeamBlockDrag from './TeamBlockDrag';
 import SwapRow from './SwapRow';
 import { TEAM_LAYOUTS } from './StatsCalculator';
+import { frameBoxCount } from './gameRules';
 
 const FRAME_WIDTH = 76;
 // The narrowest the name column is ever allowed to get - it normally takes whatever room the
 // frames leave over, so the name box is as long as the sheet allows
 const NAME_COLUMN_WIDTH = 170;
+
+// The sheet's own width: the name column at its narrowest plus all ten frames. Whatever draws
+// the sheet scales this whole width to the room it has, so all ten frames always show at once
+export const INPUT_SHEET_WIDTH = NAME_COLUMN_WIDTH + FRAME_WIDTH * 10;
 
 const COLUMN_LAYOUTS = {
   '1v1v1v1': { left: [0, 1], right: [2, 3] },
@@ -68,7 +73,8 @@ function FrameInputCell({ frameIndex, gameIndex, playerIndex, rolls, onRollChang
 
   return (
     <div className="flex h-full">
-      {[0, 1, 2].map((rollIndex) => (
+      {/* Ten-pin draws two boxes a frame, duckpin three - the tenth keeps its three either way */}
+      {Array.from({ length: frameBoxCount(frameIndex) }, (_, rollIndex) => (
         <div key={rollIndex} data-cell-id={`${gameIndex}-${playerIndex}-${frameIndex}-${rollIndex}`} className="flex-1 h-full">
           <Input
             value={getRollDisplay(rollIndex)}
@@ -377,7 +383,7 @@ export default function InputPanel({
         targetId = `${gameIndex}-${playerIndex}-info`;
       } else if (field === 'info') {
         targetId = `${gameIndex}-${playerIndex}-${firstVisibleFrame}-0`;
-      } else if (rollIndex < 2) {
+      } else if (rollIndex < frameBoxCount(frameIndex) - 1) {
         targetId = `${gameIndex}-${playerIndex}-${frameIndex}-${rollIndex + 1}`;
       } else if (frameIndex !== lastVisibleFrame) {
         targetId = `${gameIndex}-${playerIndex}-${frameIndex + 1}-0`;
@@ -396,7 +402,7 @@ export default function InputPanel({
       } else if (rollIndex > 0) {
         targetId = `${gameIndex}-${playerIndex}-${frameIndex}-${rollIndex - 1}`;
       } else if (frameIndex !== firstVisibleFrame) {
-        targetId = `${gameIndex}-${playerIndex}-${frameIndex - 1}-2`;
+        targetId = `${gameIndex}-${playerIndex}-${frameIndex - 1}-${frameBoxCount(frameIndex - 1) - 1}`;
       } else {
         targetId = `${gameIndex}-${playerIndex}-name`;
       }
