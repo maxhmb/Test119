@@ -2,6 +2,7 @@
 // one outline per team and a head-to-head pair shows one for the bowler whose turn it is.
 import { getFrameBalls } from './ScoreCalculator';
 import { TEAM_LAYOUTS } from './StatsCalculator';
+import { isTenPin } from './gameRules';
 
 // Head-to-head formats - bowlers paired off against each other
 const SOLO_MATCHES = {
@@ -28,12 +29,19 @@ export function isFrameDone(frame = [], frameIndex = 0) {
   // Middle box skipped - the last box holds the frame's running total, so the frame is over
   const middleSkippedTotal = !isEmptyRoll(frame[0]) && isEmptyRoll(frame[1]) && !isEmptyRoll(frame[2]);
   if (middleSkippedTotal) return true;
-  // The last frame needs all three balls before it is over
-  if (frameIndex === 9) return balls.length >= 3 || totalInBox3;
+  // The last frame needs its bonus balls before it is over
+  if (frameIndex === 9) {
+    if (balls.length >= 3 || totalInBox3) return true;
+    // A ten-pin tenth with no mark in it is over after two balls
+    const marked = balls[0] === 10 || (balls.length >= 2 && balls[0] + balls[1] === 10);
+    return isTenPin() && balls.length >= 2 && !marked;
+  }
 
   if (balls[0] === 10) return true;                                  // strike
   if (balls.length >= 2 && balls[0] + balls[1] === 10) return true;  // spare on the first two balls
   if (balls.length >= 3) return true;                                // open frame bowled out
+  // A ten-pin frame has only two balls to give
+  if (isTenPin() && balls.length >= 2) return true;
   return totalInBox3;
 }
 
