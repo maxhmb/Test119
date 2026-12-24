@@ -1,5 +1,6 @@
-// Which of a frame's three boxes can take a ball. The scorecard's own inputs and the phone's
-// keypad both read this, so the two allow exactly the same balls in the same order.
+// Which of a frame's boxes can take a ball. The scorecard's own inputs and the phone's keypad
+// both read this, so the two allow exactly the same balls in the same order.
+import { isTenPin } from './gameRules';
 
 export function isRollDisabled(rolls = [], frameIndex = 0, rollIndex = 0) {
   const isTenthFrame = frameIndex === 9;
@@ -22,6 +23,8 @@ export function isRollDisabled(rolls = [], frameIndex = 0, rollIndex = 0) {
 
   // Regular frame - no second ball after a strike, and no third ball once the rack is down
   if (rollIndex === 0) return false;
+  // Ten-pin gives a frame two balls, so its third box never takes one
+  if (rollIndex === 2 && isTenPin()) return true;
   if (rolls[0] === 'X' || rolls[0] === 10) return true;
   if (rolls[rollIndex - 1] === undefined || rolls[rollIndex - 1] === '') return true;
   if (rollIndex === 2) {
