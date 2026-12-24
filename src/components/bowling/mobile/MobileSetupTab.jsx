@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import BowlerIntroInputs from '../BowlerIntroInputs';
 import { MATCH_FORMATS } from '../matchFormats';
+import { GAME_TYPE_OPTIONS } from '../gameRules';
 import { TEAM_LAYOUTS } from '../StatsCalculator';
 
 // Everything the streamer types before a ball is thrown, laid out for one hand: the format,
@@ -28,6 +29,8 @@ export default function MobileSetupTab({
   teamWls = [],
   teamHandicaps = [],
   onFormatChange,
+  gameType = 'duckpin',
+  onGameTypeChange,
   onEventNameChange,
   onTickerTextChange,
   onTeamNameChange,
@@ -55,6 +58,19 @@ export default function MobileSetupTab({
           <SelectContent>
             {Object.entries(MATCH_FORMATS).map(([key, val]) => (
               <SelectItem key={key} value={key}>{val.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {/* Duckpins or ten-pins - a switch clears the scores, as a frame is given a different
+            number of balls in each */}
+        <Select value={gameType} onValueChange={onGameTypeChange}>
+          <SelectTrigger className="h-9 w-full text-xs font-semibold">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {GAME_TYPE_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>
