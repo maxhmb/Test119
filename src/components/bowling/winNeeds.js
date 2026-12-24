@@ -2,6 +2,7 @@
 // bowled is scored, so the answer is the true minimum - the least pins that reach the
 // target, and the shots that bring them.
 import { getDisplayTotal, getFrameBalls } from './ScoreCalculator';
+import { isTenPin } from './gameRules';
 
 const pinsIn = (balls = []) => balls.reduce((sum, ball) => sum + ball, 0);
 
@@ -46,10 +47,15 @@ export function sheetTotal(frames = [], tenthBalls = null) {
 
     // The last frame carries its own bonus balls, so it is read straight off the values
     if (i === 9) {
-      if (thrown.length < 3) return null;
-      if (a === 10) total += 10 + b + c;
-      else if (a + b === 10) total += 10 + c;
-      else total += a + b + c;
+      if (a === 10 || a + b === 10) {
+        // A marked tenth is only settled once its bonus balls are in
+        if (thrown.length < 3) return null;
+        total += a === 10 ? 10 + b + c : 10 + c;
+        continue;
+      }
+      // An open tenth is two balls in ten-pin, three in duckpin
+      if (thrown.length < (isTenPin() ? 2 : 3)) return null;
+      total += a + b + c;
       continue;
     }
 
@@ -67,8 +73,8 @@ export function sheetTotal(frames = [], tenthBalls = null) {
       continue;
     }
 
-    // An open frame is three balls off the one rack
-    if (thrown.length < 3) return null;
+    // An open frame is bowled out off the one rack - three balls in duckpin, two in ten-pin
+    if (thrown.length < (isTenPin() ? 2 : 3)) return null;
     total += a + b + c;
   }
 
@@ -101,6 +107,9 @@ export function continuations(thrown = []) {
       for (let b2 = 0; b2 <= 10 - b1; b2++) {
         if (b1 + b2 === 10) {
           for (let b3 = 0; b3 <= 10; b3++) out.push([b1, b2, b3]);
+        } else if (isTenPin()) {
+          // A ten-pin frame is over on its second ball when it is not marked
+          out.push([b1, b2]);
         } else {
           for (let b3 = 0; b3 <= 10 - b1 - b2; b3++) out.push([b1, b2, b3]);
         }
@@ -121,6 +130,9 @@ export function continuations(thrown = []) {
     for (let b2 = 0; b2 <= 10 - first; b2++) {
       if (first + b2 === 10) {
         for (let b3 = 0; b3 <= 10; b3++) out.push([b2, b3]);
+      } else if (isTenPin()) {
+        // An open ten-pin frame has no ball after its second
+        out.push([b2]);
       } else {
         for (let b3 = 0; b3 <= 10 - first - b2; b3++) out.push([b2, b3]);
       }
@@ -140,6 +152,8 @@ export function continuations(thrown = []) {
       for (let b3 = 0; b3 <= 10; b3++) out.push([b3]);
       return out;
     }
+    // A ten-pin frame has no ball after its second unless one of them was a mark
+    if (isTenPin()) return [[]];
     for (let b3 = 0; b3 <= 10 - first - second; b3++) out.push([b3]);
     return out;
   }
@@ -292,13 +306,13 @@ function ninthBonusPending(frames = []) {
 }
 
 // A frame's pins are known once it has been bowled out - a strike or a spare is known the
-// moment it is made, an open frame only on its third ball
+// moment it is made, an open frame on its last ball
 function frameKnown(frame = []) {
   const balls = getFrameBalls(frame);
   if (balls.length === 0) return false;
   if (balls[0] === 10) return true;
   if (balls.length >= 2 && balls[0] + balls[1] === 10) return true;
-  return balls.length >= 3;
+  return balls.length >= (isTenPin() ? 2 : 3);
 }
 
 // How many pins a side still needs. With only the last frame left the exact minimum is
