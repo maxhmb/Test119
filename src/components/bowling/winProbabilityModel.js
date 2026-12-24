@@ -7,6 +7,7 @@ import { calculateFrameScores, getDisplayTotal, getFrameBalls } from './ScoreCal
 import { getHandicap } from './handicap';
 import { TEAM_LAYOUTS, maxFinalScore } from './StatsCalculator';
 import { getMatches } from './upNext';
+import { isTenPin } from './gameRules';
 
 const FRAMES = 10;
 const SIMULATIONS = 2000;
@@ -107,14 +108,14 @@ function gauss(rand) {
 // However the draw lands, it stays a believable duckpin rate
 const clampRate = (rate) => Math.min(0.85, Math.max(0.01, rate));
 
-// A frame is over after a strike, a spare on the first two balls, or three balls. The
-// tenth always gets its three.
+// A frame is over after a strike, a spare on the first two balls, or its last ball - the
+// third in duckpin, the second in ten-pin. The tenth always gets its bonus balls.
 function frameIsDone(balls, isTenth) {
-  if (isTenth) return balls.length >= 3;
   if (!balls.length) return false;
-  if (balls[0] === 10) return true;
-  if (balls.length >= 2 && balls[0] + balls[1] === 10) return true;
-  return balls.length >= 3;
+  const marked = balls[0] === 10 || (balls.length >= 2 && balls[0] + balls[1] === 10);
+  if (isTenth) return balls.length >= 3 || (isTenPin() && balls.length >= 2 && !marked);
+  if (marked) return true;
+  return balls.length >= (isTenPin() ? 2 : 3);
 }
 
 // Bowl a frame out from wherever it stands, one ball at a time
