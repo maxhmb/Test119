@@ -776,4 +776,3 @@ export function getStatMessage(entry, statType) {
       return null;
   }
 }
-
