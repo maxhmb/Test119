@@ -14,6 +14,7 @@ import BowlerIntroInputs from '@/components/bowling/BowlerIntroInputs';
 import MobileScoreView from '@/components/bowling/MobileScoreView';
 import LiveBroadcastPanel from '@/components/bowling/LiveBroadcastPanel';
 import { getUpGameIndexes, getPairCount, isFrameDone } from '@/components/bowling/upNext';
+import { withSpareZero } from '@/components/bowling/rollInput';
 import { buildMatchModel } from '@/components/bowling/matchModel';
 import { getRecommendedStats, boardTotal } from '@/components/bowling/statRecommendations';
 import { useWordingVersion } from '@/components/bowling/statWording';
@@ -687,7 +688,10 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
     const frames = [...player.frames];
     const frame = [...(frames[frameIndex] || [])];
     frame[rollIndex] = value;
-    frames[frameIndex] = frame;
+    // A spare always has a ball before it - a box still blank there was a ball that knocked
+    // nothing down, so a 0 is written in rather than left empty
+    const filled = withSpareZero(frame);
+    frames[frameIndex] = filled;
     player.frames = frames;
     players[playerIndex] = player;
     game.players = players;
@@ -699,7 +703,7 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
     const lastVisibleFrame = visibleFrames[visibleFrames.length - 1];
     if (frameIndex === lastVisibleFrame
       && visibleFrameStart < 10 - visibleFrameCount
-      && isFrameDone(frame, frameIndex)) {
+      && isFrameDone(filled, frameIndex)) {
       setVisibleFrameStart(prev => Math.min(10 - visibleFrameCount, prev + 1));
     }
 
@@ -716,13 +720,15 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
 
   // A whole frame at once, for the phone's keypad: one update, so nothing typed is lost
   const handleFrameChange = (gameIndex, playerIndex, frameIndex, rolls) => {
+    // A spare always has a ball before it, so a box left blank there is written in as a 0
+    const filled = withSpareZero(rolls);
     setGames((prev) => prev.map((game, gi) => (
       gi === gameIndex
         ? {
             ...game,
             players: game.players.map((p, pi) => (
               pi === playerIndex
-                ? { ...p, frames: p.frames.map((f, fi) => (fi === frameIndex ? rolls : f)) }
+                ? { ...p, frames: p.frames.map((f, fi) => (fi === frameIndex ? filled : f)) }
                 : p
             ))
           }
@@ -734,7 +740,7 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
     const lastVisibleFrame = visibleFrames[visibleFrames.length - 1];
     if (frameIndex === lastVisibleFrame
       && visibleFrameStart < 10 - visibleFrameCount
-      && isFrameDone(rolls, frameIndex)) {
+      && isFrameDone(filled, frameIndex)) {
       setVisibleFrameStart(prev => Math.min(10 - visibleFrameCount, prev + 1));
     }
   };
