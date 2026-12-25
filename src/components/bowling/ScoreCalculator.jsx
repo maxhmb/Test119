@@ -4,7 +4,7 @@
 // Strike (X) = 10 pins on first ball, bonus = next 2 balls
 // Spare = 10 pins on first TWO balls only, bonus = next 1 ball
 // If you knock down all 10 on 3rd ball (duckpin), it's just 10 points, NO bonus
-import { isTenPin } from './gameRules';
+import { isTenPin, frameBoxCount } from './gameRules';
 
 export function parseRoll(roll, previousRolls = []) {
   if (roll === '' || roll === undefined) return null;
@@ -248,8 +248,13 @@ export function calculateFrameScores(frames) {
       runningTotal += 10 + nextRolls[0];
       scores.push(runningTotal);
     } else {
-      // Open frame - the boxes are a running pin count, and a box nobody typed into is a 0, so
-      // the frame is worth the pins entered and settles without waiting for that last box
+      // Open frame - the boxes are a running pin count. A box nobody typed into only reads as
+      // a 0 when it sits left of the last box that was filled, so a frame whose last ball is
+      // still to come keeps its total off the board until that ball lands
+      if (frameBalls.length < frameBoxCount(frameIndex)) {
+        scores.push(null);
+        continue;
+      }
       const totalPins = frameBalls.reduce((sum, ball) => sum + ball, 0);
       runningTotal += totalPins;
       scores.push(runningTotal);
