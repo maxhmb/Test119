@@ -34,6 +34,18 @@ export function isRollDisabled(rolls = [], frameIndex = 0, rollIndex = 0) {
   return false;
 }
 
+// A spare always has a ball before it. When that box is still blank the ball thrown there
+// knocked nothing down, so a 0 is written in rather than left empty - the spare is never read
+// as ten on the balls either side of a gap.
+export function withSpareZero(frame = []) {
+  const next = [...frame];
+  next.forEach((roll, i) => {
+    if (roll !== '/' || i === 0) return;
+    if (next[i - 1] === undefined || next[i - 1] === '') next[i - 1] = '0';
+  });
+  return next;
+}
+
 // The next box on this frame still waiting for a ball, or -1 when the frame has nothing left
 export function nextEmptyRoll(rolls = [], frameIndex = 0) {
   for (let i = 0; i < 3; i++) {
