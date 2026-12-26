@@ -11,6 +11,9 @@ export const DEFAULT_SETTINGS = {
   borderWidth: 2,
   playerNameSize: 13,
   playerNameBold: false,
+  // Off, the name column keeps its full width. On, it shrinks to the longest name, W-L and
+  // handicap on the board, so no blank space trails the widest line
+  fitNameColumn: false,
   playerInfoSize: 12,
   playerInfoColor: '#000000',
   playerInfoBold: false,
