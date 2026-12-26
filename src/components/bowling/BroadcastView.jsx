@@ -6,6 +6,7 @@ import { getHandicap } from './handicap';
 import { getPostedTotal, getPendingMarkPins } from './ScoreCalculator';
 import { TEAM_LAYOUTS } from './StatsCalculator';
 import { getLaneSides } from './laneSides';
+import { fitNameColumnWidth } from './nameColumnFit';
 
 const BASE_FRAME_WIDTH = 56;
 const BASE_FRAME_COUNT = 5;
@@ -95,6 +96,74 @@ export default function BroadcastView({
   // A team with no name typed in still reads as a team on the broadcast
   const teamLabel = (index) => String(teamNames?.[index] || '').trim() || `Team #${index + 1}`;
 
+  // Every row on the board shares one name column, so a fitted column is only as wide as the
+  // widest line it carries - the longest name with its W-L and handicap, or a team's bar. It
+  // never grows past the width the column always had, so switching the fit on only ever takes
+  // blank space away from the right of the longest line
+  const nameLinesKey = JSON.stringify([
+    games.map((game) => (game.players || []).map((player) => [
+      player.name || '', player.wl || '', isTeamMode ? 0 : getHandicap(player)
+    ])),
+    isTeamMode
+      ? (TEAM_LAYOUTS[matchFormat] || []).map((indices, teamIndex) => [
+          teamLabel(teamIndex), teamWls?.[teamIndex] || '', parseInt(teamHandicaps?.[teamIndex], 10) || 0
+        ])
+      : []
+  ]);
+
+  const nameColumnWidth = useMemo(() => {
+    if (!settings.fitNameColumn) return NAME_COLUMN_WIDTH;
+
+    const nameSize = settings.playerNameSize || settings.fontSize || 13;
+    const infoWeight = settings.playerInfoBold ? 'bold' : 'normal';
+    const lines = [];
+
+    games.forEach((game, gameIndex) => (game.players || []).forEach((player) => {
+      const handicap = isTeamMode ? 0 : getHandicap(player);
+      lines.push([
+        {
+          text: player.name || `Bowler #${gameIndex + 1}`,
+          size: nameSize,
+          weight: settings.playerNameBold ? 'bold' : 'normal'
+        },
+        {
+          text: `${!isTeamMode && player.wl ? ` (${player.wl})` : ''}${handicap > 0 ? ` +${handicap}` : ''}`,
+          size: nameSize,
+          weight: infoWeight
+        }
+      ]);
+    }));
+
+    // A team bar carries the team's name and its record at the frame number size
+    if (isTeamMode) {
+      const barSize = settings.frameNumberSize || 10;
+      (TEAM_LAYOUTS[matchFormat] || []).forEach((indices, teamIndex) => {
+        const handicap = parseInt(teamHandicaps?.[teamIndex], 10) || 0;
+        const record = [handicap > 0 ? `(+${handicap})` : '', teamWls?.[teamIndex] || '']
+          .filter(Boolean)
+          .join(' ');
+        lines.push([
+          {
+            text: teamLabel(teamIndex),
+            size: barSize,
+            weight: (settings.teamNameBold ?? settings.frameNumberBold) ? 'bold' : 'normal'
+          },
+          { text: record ? `  ${record}` : '', size: barSize, weight: infoWeight }
+        ]);
+      });
+    }
+
+    return fitNameColumnWidth(lines, {
+      family: settings.fontFamily,
+      borderWidth: settings.borderWidth,
+      max: NAME_COLUMN_WIDTH
+    });
+  }, [
+    nameLinesKey, settings.fitNameColumn, settings.playerNameSize, settings.playerNameBold,
+    settings.playerInfoBold, settings.fontFamily, settings.borderWidth, settings.frameNumberSize,
+    settings.teamNameBold, settings.frameNumberBold, isTeamMode, matchFormat
+  ]);
+
   // Frames fill the scorebug's width, or lock to an even box that keeps 10 frames on screen
   const lockFrames = settings.lockFrameShape;
   const FRAME_WIDTH = lockFrames
@@ -112,7 +181,7 @@ export default function BroadcastView({
       visibleFrames={visibleFrames}
       settings={settings}
       eventName={eventName}
-      nameColumnWidth={NAME_COLUMN_WIDTH}
+      nameColumnWidth={nameColumnWidth}
       frameWidth={FRAME_WIDTH}
       totalColumnWidth={TOTAL_WIDTH}
       borderWidth={settings.borderWidth}
@@ -167,7 +236,7 @@ export default function BroadcastView({
               settings={settings}
               frameScores={score.frameScores || []}
               visibleFrames={visibleFrames}
-              nameColumnWidth={NAME_COLUMN_WIDTH}
+              nameColumnWidth={nameColumnWidth}
               frameWidth={FRAME_WIDTH}
               totalColumnWidth={isTeamMode ? teamTotalWidth : TOTAL_WIDTH}
               showTotal={withTotal}
@@ -247,7 +316,7 @@ export default function BroadcastView({
         handicap={handicap}
         showTotal={Boolean(settings.showTotalColumn) || handicap > 0}
         settings={settings}
-        nameColumnWidth={NAME_COLUMN_WIDTH}
+        nameColumnWidth={nameColumnWidth}
         frameWidth={FRAME_WIDTH}
         visibleFrames={visibleFrames}
         borderWidth={settings.borderWidth}
