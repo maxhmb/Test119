@@ -55,7 +55,12 @@ export default function FrameNumberBar({
               fontWeight: settings.frameNumberBold ? 'bold' : 'normal',
               textAlign: textAlign,
               lineHeight: 1,
-              width: '100%'
+              width: '100%',
+              // A name column fitted to the bowlers can be narrower than a long event name,
+              // so it trails off with an ellipsis instead of being cut mid-letter
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap'
             }}
           >
             {/* Nothing typed yet still reads as the event's slot on the broadcast */}
