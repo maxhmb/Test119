@@ -39,6 +39,7 @@ export const PINNABLE_SETTINGS = {
   borderWidth: { label: 'Border Width', short: 'Border Width', type: 'number', min: 1, max: 6, step: 1 },
   playerNameSize: { label: 'Bowler Name Size', short: 'Name Size', type: 'number', min: 10, max: 28, step: 1 },
   playerNameBold: { label: 'Bowler Name Bold', short: 'Name Bold', type: 'toggle' },
+  fitNameColumn: { label: 'Shrink the Name Column to Fit the Longest Name', short: 'Fit Name Column', type: 'toggle' },
   playerInfoSize: { label: 'Bowler Info Size', short: 'Info Size', type: 'number', min: 6, max: 20, step: 1 },
   playerInfoColor: { label: 'Bowler Info Color (W-L, HDCP)', short: 'Info Color', type: 'color' },
   playerInfoBold: { label: 'Bowler Info Bold', short: 'Info Bold', type: 'toggle' },
