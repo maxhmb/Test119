@@ -26,6 +26,7 @@ const DEFAULT_SETTINGS = {
   borderWidth: 2,
   playerNameSize: 13,
   playerNameBold: false,
+  fitNameColumn: false,
   playerInfoSize: 12,
   playerInfoColor: '#000000',
   playerInfoBold: false,
@@ -314,6 +315,20 @@ export default function CustomizationPanel({ settings, onSettingsChange, matchFo
         />
         <p className="text-[10px] text-slate-400">
           Also sets the size of the stat popup and the event name.
+        </p>
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={settings.fitNameColumn || false}
+            onChange={(e) => updateSetting('fitNameColumn', e.target.checked)}
+            className="rounded border-slate-300"
+          />
+          <span className="text-sm text-slate-600">Shrink the Name Column to Fit the Longest Name</span>
+          <PinButton settingKey="fitNameColumn" />
+        </label>
+        <p className="text-[10px] text-slate-400">
+          The column narrows to the longest name, W-L and handicap on the board, so no blank
+          space trails the widest one.
         </p>
       </div>
 
