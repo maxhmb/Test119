@@ -164,12 +164,19 @@ function InputScoreRow({
               fontWeight: settings.playerNameBold ? 'bold' : 'normal',
               textAlign: textAlign,
               color: '#1e293b',
-              lineHeight: 1.2
+              lineHeight: 1.2,
+              // The field's own padding is what crowded the line in a split screen - the box
+              // itself is narrow enough there, so every pixel of it is given to the text
+              paddingLeft: 0,
+              paddingRight: 0
             }}
           />
         </div>
+        {/* The record and the handicap ride together at the far end of the column. A narrow
+            sheet then pulls the record towards the handicap rather than onto the name, which
+            is what it used to crowd as the page was resized */}
         {!isTeamMode && (
-        <>
+        <div className="flex items-center gap-1 shrink-0">
           <div data-cell-id={`${gameIndex}-${playerIndex}-wl`} style={{ width: 40, flexShrink: 0 }}>
             <Input
               value={player.wl || ''}
@@ -179,10 +186,13 @@ function InputScoreRow({
               className="border-none shadow-none focus-visible:ring-0 p-0 h-auto bg-transparent w-full min-w-0"
               style={{
                 fontSize: `${settings.playerInfoSize || 12}px`,
-                textAlign: textAlign,
+                // Read against the handicap it belongs with, never against the name
+                textAlign: 'right',
                 color: settings.playerInfoColor || '#000000',
                 fontWeight: settings.playerInfoBold ? 'bold' : 'normal',
-                lineHeight: 1.1
+                lineHeight: 1.1,
+                paddingLeft: 0,
+                paddingRight: 0
               }}
             />
           </div>
@@ -199,11 +209,13 @@ function InputScoreRow({
                 textAlign: 'right',
                 color: settings.playerInfoColor || '#000000',
                 fontWeight: settings.playerInfoBold ? 'bold' : 'normal',
-                lineHeight: 1.1
+                lineHeight: 1.1,
+                paddingLeft: 0,
+                paddingRight: 0
               }}
             />
           </div>
-        </>
+        </div>
         )}
         </div>
       </div>
@@ -225,7 +237,7 @@ function InputScoreRow({
               frameIndex={frameIndex}
               gameIndex={gameIndex}
               playerIndex={playerIndex}
-              rolls={player.frames[frameIndex] || []}
+              rolls={player.frames?.[frameIndex] || []}
               onRollChange={(fi, ri, val) => onRollChange(gameIndex, playerIndex, fi, ri, val)}
               isTenthFrame={frameIndex === 9}
               onNavigate={onNavigate}
