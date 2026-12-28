@@ -25,6 +25,19 @@ const groupOf = (matchFormat, gameIndex, column) => {
   return `column-${column}`;
 };
 
+// The games sharing a lane pair, in the order their bowlers step up on it. One group per pair
+// on the floor, so a board with two pairs has two of them
+const lanePairsInPlay = (matchFormat, gameCount, settings) =>
+  getLaneGroups(matchFormat, gameCount, Math.max(1, Number(settings.pairsInUse) || 2));
+
+// Which lane pair a bowler's game is on - clicking an arrow flips that pair alone, so the two
+// sides of a two pair board can start on the same lane or on opposite ones
+export function getLanePairIndex(matchFormat, games = [], settings = {}, gameIndex) {
+  const groups = lanePairsInPlay(matchFormat, games.length, settings);
+  const index = groups.findIndex((list) => list.includes(gameIndex));
+  return index >= 0 ? index : 0;
+}
+
 export function getLaneSides(matchFormat, games = [], settings = {}) {
   const sides = games.map(() => []);
   if (!settings.showLaneSide) return sides;
@@ -35,15 +48,22 @@ export function getLaneSides(matchFormat, games = [], settings = {}) {
   // top bowler of the pair on the left, the bottom one on the right
   const sideBySide = Boolean(settings.simultaneousPlay) && !TEAM_LAYOUTS[matchFormat];
   // The games sharing a lane pair, in the order their bowlers step up on it
-  const laneGroups = sideBySide
-    ? getLaneGroups(matchFormat, games.length, Math.max(1, Number(settings.pairsInUse) || 2))
-    : [];
+  const laneGroups = lanePairsInPlay(matchFormat, games.length, settings);
+  // The lane a pair opens on - the board's own starting side, unless that pair's arrow was
+  // clicked, which flips that pair and leaves every other pair where it was
+  const overrides = settings.laneSideStarts || {};
+  const pairStart = (gameIndex) => {
+    const index = laneGroups.findIndex((list) => list.includes(gameIndex));
+    const side = overrides[index >= 0 ? index : 0];
+    return side === 'right' || side === 'left' ? side : start;
+  };
   const counts = new Map();
 
   games.forEach((game, gameIndex) => {
     const column = columnOf(matchFormat, gameIndex, games.length);
+    const groupStart = pairStart(gameIndex);
     // The right hand column opens on the opposite lane to the left one
-    const columnStart = column === 0 ? start : flip(start);
+    const columnStart = column === 0 ? groupStart : flip(groupStart);
     const group = groupOf(matchFormat, gameIndex, column);
     const slot = counts.get(group) || 0;
     counts.set(group, slot + (game.players?.length || 1));
@@ -59,7 +79,7 @@ export function getLaneSides(matchFormat, games = [], settings = {}) {
       // the pair splits from the start lane and each following bowler swaps it
       const alternate = tournament && (slot + pIdx) % 2 === 1;
       const base = sideBySide
-        ? (pairIndex % 2 === 1 ? flip(start) : start)
+        ? (pairIndex % 2 === 1 ? flip(groupStart) : groupStart)
         : (alternate ? flip(columnStart) : columnStart);
       // Every bowler swaps ends at the end of each frame
       return framesDone(player.frames) % 2 === 1 ? flip(base) : base;
