@@ -78,10 +78,11 @@ export default function FrameNumberBar({
             key={frameIndex}
             className="flex items-center justify-center"
             style={{ 
-              borderLeft: idx > 0 ? `${borderWidth}px solid transparent` : 'none',
+              // The number centres in the box the frame line leaves it, exactly like the score
+              // below it - the line is drawn in the score row, not here
+              paddingRight: idx === visibleFrames.length - 1 ? 0 : borderWidth,
               width: `${frameWidth}px`,
               boxSizing: 'border-box',
-              padding: 0,
               fontSize: `${frameNumberSize}px`,
               fontWeight: settings.frameNumberBold ? 'bold' : 'normal',
               color: settings.frameNumberColor || '#ffffff'
