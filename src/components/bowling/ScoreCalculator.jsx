@@ -381,6 +381,19 @@ export function getPendingMarkPins(frames = []) {
   }, 0);
 }
 
+// How many marks are still waiting on their bonus balls - a double has two of them, so the
+// board can say so ("++") instead of counting every wait as a single "+"
+export function getPendingMarkCount(frames = []) {
+  const scores = calculateFrameScores(frames);
+  return frames.reduce((count, frame, index) => {
+    if (!frame || scores[index] !== null) return count;
+    const balls = getFrameBalls(frame);
+    const isStrike = balls.length >= 1 && balls[0] === 10;
+    const isSpare = balls.length >= 2 && balls[0] + balls[1] === 10;
+    return isStrike || isSpare ? count + 1 : count;
+  }, 0);
+}
+
 // True while the bowler's latest frame still has balls to come
 export function hasIncompleteEntry(frames = [], frameScores = []) {
   for (let i = Math.min(frames.length, 10) - 1; i >= 0; i--) {
