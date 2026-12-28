@@ -3,7 +3,7 @@ import BroadcastScoreRow from './BroadcastScoreRow';
 import FrameNumberBar from './FrameNumberBar';
 import TeamNameBar from './TeamNameBar';
 import { getHandicap } from './handicap';
-import { getPostedTotal, getPendingMarkPins } from './ScoreCalculator';
+import { getPostedTotal, getPendingMarkPins, getPendingMarkCount } from './ScoreCalculator';
 import { TEAM_LAYOUTS } from './StatsCalculator';
 import { getLaneSides } from './laneSides';
 import { fitNameColumnWidth } from './nameColumnFit';
@@ -172,9 +172,11 @@ export default function BroadcastView({
   // TOTAL and HDCP keep the width they read best at - a narrow strip borrows the room
   // from the name column instead of squeezing the numbers
   const TOTAL_WIDTH = TOTAL_COLUMN_WIDTH;
-  // A team's TOTAL box is one frame wide, so its column lines up with the frames beside it
-  // and the border between the last frame and that box runs straight down the team block
-  const teamTotalWidth = FRAME_WIDTH;
+  // A team's TOTAL box only has to hold a three figure total with its two plus signs - "300++"
+  // - so it takes just that much room and leaves the rest of the board to the frames. The bar
+  // above and every row below share the one width, so the column always lines up
+  const teamTotalSize = settings.frameScoreSize || settings.fontSize || 14;
+  const teamTotalWidth = Math.ceil(teamTotalSize * 0.62 * 5) + 4;
 
   const renderFrameBar = (withTotal, showEventName) => (
     <FrameNumberBar
@@ -253,12 +255,12 @@ export default function BroadcastView({
               // A head to head W-L stays on that sheet - the team bar carries its own
               showWl={!isTeamMode}
               teamTotal={isTeamMode}
-              // The "+" marks a mark still waiting on its bonus balls - a frame being bowled
-              // with no mark in it reads its plain total, so a 9 on the first ball is a 9
-              pendingMark={
+              // A "+" per mark still waiting on its bonus balls - a double puts two up, so a
+              // 9 on the first ball reads its plain total and a double reads its total "++"
+              pendingMarks={
                 isTeamTotalRow
                   ? teamTotalCell.pending
-                  : getPendingMarkPins(player.frames || []) > 0
+                  : getPendingMarkCount(player.frames || [])
               }
               // The arrow belongs to the bowler on the approach and nobody else
               laneSide={upGameIndexes.includes(gameIndex) ? laneSides[gameIndex]?.[pIdx] : null}
@@ -297,11 +299,13 @@ export default function BroadcastView({
       // disagrees with the sheet
       return sum + (player ? getPostedTotal(frames) + getPendingMarkPins(frames) : 0);
     }, 0);
-    const pending = gameIndices.some((gi) => {
+    // A mark still waiting on a bonus ball reads one "+" in the team box, however many of the
+    // team's bowlers are waiting on one - two pluses only ever mean a bowler threw a double,
+    // so the box reads what the best of them has rather than adding the team up
+    const pending = Math.min(2, gameIndices.reduce((most, gi) => {
       const player = games[gi]?.players?.[0];
-      if (!player) return false;
-      return getPendingMarkPins(player.frames || []) > 0;
-    });
+      return player ? Math.max(most, getPendingMarkCount(player.frames || [])) : most;
+    }, 0));
     return { teamIndex, handicap, total: teamScore + handicap, pending, started };
   };
 
@@ -318,6 +322,7 @@ export default function BroadcastView({
         settings={settings}
         nameColumnWidth={nameColumnWidth}
         frameWidth={FRAME_WIDTH}
+        totalColumnWidth={teamTotalWidth}
         visibleFrames={visibleFrames}
         borderWidth={settings.borderWidth}
       />
