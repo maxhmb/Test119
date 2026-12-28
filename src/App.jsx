@@ -85,7 +85,7 @@ function App() {
       <QueryClientProvider client={queryClientInstance}>
         <Router>
           <NavigationTracker />
-          <ErrorBoundary>
+          <ErrorBoundary retryAfter={800}>
             <AuthenticatedApp />
           </ErrorBoundary>
         </Router>
