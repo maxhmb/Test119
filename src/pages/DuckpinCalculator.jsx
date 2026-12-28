@@ -13,6 +13,7 @@ import PinnedSettingsBar from '@/components/bowling/PinnedSettingsBar';
 import BowlerIntroInputs from '@/components/bowling/BowlerIntroInputs';
 import MobileScoreView from '@/components/bowling/MobileScoreView';
 import LiveBroadcastPanel from '@/components/bowling/LiveBroadcastPanel';
+import ErrorBoundary from '@/components/ErrorBoundary';
 import { getUpGameIndexes, getPairCount, isFrameDone } from '@/components/bowling/upNext';
 import { withSpareZero } from '@/components/bowling/rollInput';
 import { buildMatchModel } from '@/components/bowling/matchModel';
@@ -24,6 +25,7 @@ import { setGameType, GAME_TYPE_OPTIONS, GAME_TYPES } from '@/components/bowling
 import { MATCH_FORMATS } from '@/components/bowling/matchFormats';
 import { getVisibleFrames } from '@/components/bowling/broadcastData';
 import { getLiveKey, loadLiveSession, saveLiveSession } from '@/lib/liveSession';
+import { loadDesk, saveDesk } from '@/lib/deskStorage';
 import { useIsMobile } from '@/hooks/use-mobile';
 
 // The default look and the match formats live in their own modules, so the live broadcast
@@ -43,24 +45,43 @@ const createEmptyGame = (gameIndex) => ({
   players: [createEmptyPlayer(gameIndex)],
 });
 
+// A saved sheet comes back only as far as it still looks like a sheet - a game that lost its
+// bowlers is a fresh one rather than a hole in the desk
+const restoreGames = (saved, format) => {
+  const count = MATCH_FORMATS[format]?.games || 2;
+  return Array.from({ length: count }, (_, index) => {
+    const game = saved?.[index];
+    if (!game || !Array.isArray(game.players) || !game.players.length) return createEmptyGame(index);
+    return game;
+  });
+};
+
 // The scoreboard. Used as the desktop broadcast desk, and - opened from the scorekeeper's QR
 // code - as the phone that scores the game the streamer set up.
 export default function DuckpinCalculator({ sessionKey = null, mobile = false }) {
-  const [matchFormat, setMatchFormat] = useState('1v1');
+  // The desk remembers itself between draws, so a reload or a page that had to redraw itself
+  // after a hiccup comes back to the same game. A phone scoring somebody else's game reads it
+  // from the broadcast instead, so it never keeps a copy of its own
+  const restored = useMemo(() => (sessionKey ? null : loadDesk()), [sessionKey]);
+  const restoredFormat = MATCH_FORMATS[restored?.matchFormat] ? restored.matchFormat : '1v1';
+
+  const [matchFormat, setMatchFormat] = useState(restoredFormat);
   // On a phone the preview is drawn at its own size rather than the stream's doubled one, so
   // the whole board still reads once it is fitted to the screen
   const isPhone = useIsMobile();
-  const [games, setGames] = useState([createEmptyGame(0), createEmptyGame(1)]);
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [games, setGames] = useState(() => (
+    restored ? restoreGames(restored.games, restoredFormat) : [createEmptyGame(0), createEmptyGame(1)]
+  ));
+  const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS, ...(restored?.settings || {}) });
   // Every scoring helper reads the rules of the game being scored, so the sheet sets them
   // before anything is drawn from it - a ten-pin sheet gives each frame two balls, a duckpin
   // sheet three
   setGameType(settings.gameType || 'duckpin');
-  const [eventName, setEventName] = useState('');
-  const [teamNames, setTeamNames] = useState(['', '', '', '']);
-  const [teamWls, setTeamWls] = useState(['', '', '', '']);
-  const [teamHandicaps, setTeamHandicaps] = useState(['', '', '', '']);
-  const [tickerText, setTickerText] = useState('');
+  const [eventName, setEventName] = useState(restored?.eventName || '');
+  const [teamNames, setTeamNames] = useState(restored?.teamNames || ['', '', '', '']);
+  const [teamWls, setTeamWls] = useState(restored?.teamWls || ['', '', '', '']);
+  const [teamHandicaps, setTeamHandicaps] = useState(restored?.teamHandicaps || ['', '', '', '']);
+  const [tickerText, setTickerText] = useState(restored?.tickerText || '');
   // One popup bar per side of the board, so a stat about a bowler on the left and one about a
   // bowler on the right can be read at the same moment
   const [statSlots, setStatSlots] = useState({
@@ -71,7 +92,29 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
   const [introToken, setIntroToken] = useState(0);
   const [showIntro, setShowIntro] = useState(false);
 
-  const [visibleFrameStart, setVisibleFrameStart] = useState(0);
+  const [visibleFrameStart, setVisibleFrameStart] = useState(restored?.visibleFrameStart || 0);
+
+  // Everything on the desk is written down a moment after it changes - the scores, the names, the
+  // teams, the handicaps, the format, the ticker and the whole look - so nothing typed is lost if
+  // the page has to redraw itself
+  useEffect(() => {
+    if (sessionKey) return undefined;
+    const timer = setTimeout(() => saveDesk({
+      matchFormat,
+      games,
+      settings,
+      eventName,
+      teamNames,
+      teamWls,
+      teamHandicaps,
+      tickerText,
+      visibleFrameStart
+    }), 400);
+    return () => clearTimeout(timer);
+  }, [
+    sessionKey, matchFormat, games, settings, eventName, teamNames, teamWls, teamHandicaps,
+    tickerText, visibleFrameStart
+  ]);
 
   // The width the broadcast board really covers, so the panels under it end where the board
   // ends instead of each running a different length across the page
@@ -231,6 +274,9 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
     setTeamNames(['', '', '', '']);
     setTeamWls(['', '', '', '']);
     setTeamHandicaps(['', '', '', '']);
+    // Everything on the desk, including the wording typed around the scores
+    setEventName('');
+    setTickerText('');
     setVisibleFrameStart(0);
     hideAllStats();
     setShowIntro(false);
@@ -369,7 +415,7 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
 
   // A game picked up from another phone is already under way - nothing on that sheet has just
   // been bowled, so the run starts from where the game actually stands
-  const skipAutoStat = useRef(false);
+  const skipAutoStat = useRef(Boolean(restored?.games?.length));
 
   useEffect(() => {
     if (!settings.autoStatEnabled) return;
@@ -993,28 +1039,32 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
             the far frames are never cut off. */}
         {/* Grows into the width the page has as well as shrinking to it, so the board and the
             panels under it use the whole screen instead of sitting in a narrow column */}
-        <FitScale mode="width" maxScale={2} onResize={handleBoardResize}>
-          <BroadcastBoard
-            games={games}
-            matchFormat={matchFormat}
-            scale={isPhone ? 1 : null}
-            settings={settings}
-            eventName={eventName}
-            tickerText={tickerText}
-            teamNames={teamNames}
-            teamWls={teamWls}
-            teamHandicaps={teamHandicaps}
-            upGameIndexes={upGameIndexes}
-            statSlots={statSlots}
-            introMessage={introMessage}
-            introToken={introToken}
-            showIntro={showIntro}
-            visibleFrameStart={visibleFrameStart}
-            onFlipLaneStart={flipLaneStart}
-            onHideStat={hideStat}
-            onHideIntro={() => setShowIntro(false)}
-          />
-        </FitScale>
+        {/* Each section carries its own catch, so a piece that stops drawing blanks on its own
+            and draws itself again a moment later instead of taking the whole desk down with it */}
+        <ErrorBoundary resetKey={games} retryAfter={800}>
+          <FitScale mode="width" maxScale={2} onResize={handleBoardResize}>
+            <BroadcastBoard
+              games={games}
+              matchFormat={matchFormat}
+              scale={isPhone ? 1 : null}
+              settings={settings}
+              eventName={eventName}
+              tickerText={tickerText}
+              teamNames={teamNames}
+              teamWls={teamWls}
+              teamHandicaps={teamHandicaps}
+              upGameIndexes={upGameIndexes}
+              statSlots={statSlots}
+              introMessage={introMessage}
+              introToken={introToken}
+              showIntro={showIntro}
+              visibleFrameStart={visibleFrameStart}
+              onFlipLaneStart={flipLaneStart}
+              onHideStat={hideStat}
+              onHideIntro={() => setShowIntro(false)}
+            />
+          </FitScale>
+        </ErrorBoundary>
 
         {/* Stats Control Panel - with a popup riding the locked ticker the two panels need
             room between them, or the ticker looks glued to the stats */}
@@ -1024,51 +1074,57 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
           }`}
           style={columnStyle}
         >
-          <StatsControlPanel
-            model={matchModel}
-            recommendations={recommendations}
-            onShowStat={showStat}
-          />
+          <ErrorBoundary resetKey={recommendations} retryAfter={800}>
+            <StatsControlPanel
+              model={matchModel}
+              recommendations={recommendations}
+              onShowStat={showStat}
+            />
+          </ErrorBoundary>
         </div>
 
         {/* Input Panel - Bottom. Drawn at the sheet's full width and shrunk to whatever room it
             has, the same way the broadcast is, so all ten frames stay side by side on screen
             instead of sliding into a scroll bar in a split screen */}
         <div className="mt-1" style={columnStyle}>
-          <FitScale mode="width" maxScale={1}>
-            <div style={{ width: `${Math.max(INPUT_SHEET_WIDTH, boardWidth)}px` }}>
-              <InputPanel
-                games={games}
-                matchFormat={matchFormat}
-                onNameChange={setPlayerName}
-                onInfoChange={setPlayerInfo}
-                onWlChange={setPlayerWl}
-                onRollChange={handleRollChange}
-                visibleFrames={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}
-                settings={settings}
-                teamNames={teamNames}
-                teamWls={teamWls}
-                teamHandicaps={teamHandicaps}
-                eventName={eventName}
-                onEventNameChange={setEventName}
-                onSwapGames={swapGames}
-                onSwapTeams={swapTeams}
-                onTeamNameChange={setTeamName}
-                onTeamWlChange={setTeamWl}
-                onTeamHandicapChange={setTeamHandicap}
-              />
-            </div>
-          </FitScale>
+          <ErrorBoundary resetKey={games} retryAfter={800}>
+            <FitScale mode="width" maxScale={1}>
+              <div style={{ width: `${Math.max(INPUT_SHEET_WIDTH, boardWidth)}px` }}>
+                <InputPanel
+                  games={games}
+                  matchFormat={matchFormat}
+                  onNameChange={setPlayerName}
+                  onInfoChange={setPlayerInfo}
+                  onWlChange={setPlayerWl}
+                  onRollChange={handleRollChange}
+                  visibleFrames={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}
+                  settings={settings}
+                  teamNames={teamNames}
+                  teamWls={teamWls}
+                  teamHandicaps={teamHandicaps}
+                  eventName={eventName}
+                  onEventNameChange={setEventName}
+                  onSwapGames={swapGames}
+                  onSwapTeams={swapTeams}
+                  onTeamNameChange={setTeamName}
+                  onTeamWlChange={setTeamWl}
+                  onTeamHandicapChange={setTeamHandicap}
+                />
+              </div>
+            </FitScale>
+          </ErrorBoundary>
         </div>
 
         {/* Introductions - one per named bowler, played on the bar above */}
         <div className="mt-1" style={columnStyle}>
-          <BowlerIntroInputs
-            games={games}
-            gameCount={activeGameCount}
-            onIntroChange={setPlayerIntro}
-            onPlay={playIntro}
-          />
+          <ErrorBoundary resetKey={games} retryAfter={800}>
+            <BowlerIntroInputs
+              games={games}
+              gameCount={activeGameCount}
+              onIntroChange={setPlayerIntro}
+              onPlay={playIntro}
+            />
+          </ErrorBoundary>
         </div>
       </main>
     </div>
