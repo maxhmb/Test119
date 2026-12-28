@@ -11,6 +11,7 @@ import CustomizationPanel from '@/components/bowling/CustomizationPanel';
 import StatsControlPanel from '@/components/bowling/StatsControlPanel';
 import PinnedSettingsBar from '@/components/bowling/PinnedSettingsBar';
 import BowlerIntroInputs from '@/components/bowling/BowlerIntroInputs';
+import AnnouncementInputs from '@/components/bowling/AnnouncementInputs';
 import MobileScoreView from '@/components/bowling/MobileScoreView';
 import LiveBroadcastPanel from '@/components/bowling/LiveBroadcastPanel';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -52,7 +53,19 @@ const restoreGames = (saved, format) => {
   return Array.from({ length: count }, (_, index) => {
     const game = saved?.[index];
     if (!game || !Array.isArray(game.players) || !game.players.length) return createEmptyGame(index);
-    return game;
+    // Every restored bowler comes back with ten frames to write in. A saved sheet that came back
+    // without them would leave the score input with nothing to draw, and it stayed blank until
+    // the scores were cleared - so the frames are rebuilt here instead
+    return {
+      ...game,
+      players: game.players.map((player) => ({
+        ...createEmptyPlayer(),
+        ...player,
+        frames: Array.from({ length: 10 }, (_, frame) => (
+          Array.isArray(player?.frames?.[frame]) ? player.frames[frame] : []
+        ))
+      }))
+    };
   });
 };
 
@@ -82,6 +95,8 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
   const [teamWls, setTeamWls] = useState(restored?.teamWls || ['', '', '', '']);
   const [teamHandicaps, setTeamHandicaps] = useState(restored?.teamHandicaps || ['', '', '', '']);
   const [tickerText, setTickerText] = useState(restored?.tickerText || '');
+  // Ad reads and other notes that belong to no bowler, each played like an introduction
+  const [announcements, setAnnouncements] = useState(restored?.announcements || []);
   // One popup bar per side of the board, so a stat about a bowler on the left and one about a
   // bowler on the right can be read at the same moment
   const [statSlots, setStatSlots] = useState({
@@ -108,12 +123,13 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
       teamWls,
       teamHandicaps,
       tickerText,
+      announcements,
       visibleFrameStart
     }), 400);
     return () => clearTimeout(timer);
   }, [
     sessionKey, matchFormat, games, settings, eventName, teamNames, teamWls, teamHandicaps,
-    tickerText, visibleFrameStart
+    tickerText, announcements, visibleFrameStart
   ]);
 
   // The width the broadcast board really covers, so the panels under it end where the board
@@ -245,11 +261,17 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
     });
   };
 
-  const flipLaneStart = () => {
-    setSettings((prev) => ({
-      ...prev,
-      laneSideStart: prev.laneSideStart === 'right' ? 'left' : 'right'
-    }));
+  // Clicking an arrow flips the lane its own pair opens on, and only that pair - the other pair
+  // on the floor keeps the lane it was already using
+  const flipLaneStart = (pairIndex = 0) => {
+    setSettings((prev) => {
+      const current = prev.laneSideStarts?.[pairIndex]
+        || (prev.laneSideStart === 'right' ? 'right' : 'left');
+      return {
+        ...prev,
+        laneSideStarts: { ...(prev.laneSideStarts || {}), [pairIndex]: current === 'right' ? 'left' : 'right' }
+      };
+    });
   };
 
   const clearAllScores = () => {
@@ -277,6 +299,7 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
     // Everything on the desk, including the wording typed around the scores
     setEventName('');
     setTickerText('');
+    setAnnouncements([]);
     setVisibleFrameStart(0);
     hideAllStats();
     setShowIntro(false);
@@ -569,6 +592,18 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
     setIntroToken((token) => token + 1);
     setShowIntro(true);
   };
+
+  // The desk's own announcements - an ad read or a note that belongs to nobody on the sheet
+  const addAnnouncement = () => setAnnouncements((list) => [
+    ...list,
+    { id: `announcement-${Date.now()}-${list.length}`, text: '' }
+  ]);
+
+  const setAnnouncementText = (id, text) => setAnnouncements((list) => (
+    list.map((line) => (line.id === id ? { ...line, text } : line))
+  ));
+
+  const removeAnnouncement = (id) => setAnnouncements((list) => list.filter((line) => line.id !== id));
 
   // When a stat or an introduction rides the ticker it has no bar of its own to time it
   const onTickerDuration = (settings.statPopupDuration || 5) * 1000;
@@ -1113,6 +1148,17 @@ export default function DuckpinCalculator({ sessionKey = null, mobile = false })
               </div>
             </FitScale>
           </ErrorBoundary>
+        </div>
+
+        {/* Whatever the broadcaster wants said that belongs to no bowler - an ad read or a note */}
+        <div className="mt-1" style={columnStyle}>
+          <AnnouncementInputs
+            announcements={announcements}
+            onAdd={addAnnouncement}
+            onChange={setAnnouncementText}
+            onRemove={removeAnnouncement}
+            onPlay={(text) => playIntro(text)}
+          />
         </div>
 
         {/* Introductions - one per named bowler, played on the bar above */}
