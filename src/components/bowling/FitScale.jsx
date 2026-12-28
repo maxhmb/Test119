@@ -41,14 +41,23 @@ export default function FitScale({
     const hostWidth = Math.round(host.clientWidth);
     const hostHeight = mode === 'width' ? 0 : Math.round(host.clientHeight);
 
+    // A box that measures nothing is a page mid resize, not a box the board has to fill - keeping
+    // the fit it already had stops a moment of no width from throwing the board to the max scale
+    // and leaving it there once the page is back
+    if (!hostWidth || (mode !== 'width' && !hostHeight)) return;
+
     const byWidth = hostWidth ? hostWidth / width : Infinity;
     const byHeight = hostHeight ? hostHeight / height : Infinity;
     const scale = Math.max(0.1, Math.min(byWidth, byHeight, maxScale));
 
-    // A pixel either way is the browser rounding the same layout, not a real change
+    // A fit within a percent of the one already on screen is the browser rounding the same
+    // layout, not a real change. Taking it would ask for a render that lays the page out again
+    // and works almost the same number back, over and over - the endless loop React stops at
+    // "maximum update depth"
     const seen = seenRef.current;
     if (
-      Math.abs(seen.scale - scale) < 0.002 &&
+      seen.scale > 0 &&
+      Math.abs(seen.scale - scale) / seen.scale < 0.01 &&
       Math.abs(seen.width - width) <= 1 &&
       Math.abs(seen.height - height) <= 1
     ) return;
@@ -61,9 +70,11 @@ export default function FitScale({
     ));
   }, [mode, maxScale]);
 
+  // Measured on the way in, and again whenever the way it fits changes - never on every render,
+  // because a render caused by a measurement would only measure again and ask for another one
   useLayoutEffect(() => {
     measure();
-  });
+  }, [measure]);
 
   // What the fitted board really covers on screen, so whatever sits beside it can line its
   // edges up with the board's own
@@ -71,6 +82,15 @@ export default function FitScale({
     if (!onResize || !box.width) return;
     onResize({ width: box.width * box.scale, height: box.height * box.scale });
   }, [box.width, box.height, box.scale, onResize]);
+
+  // A window resize is measured again on its own, so the very last size the page settles on is
+  // always the one the board is fitted to - a resize that slips past the observer can never
+  // leave the board drawn for a size the page no longer has
+  useEffect(() => {
+    const onWindowResize = () => measure();
+    window.addEventListener('resize', onWindowResize);
+    return () => window.removeEventListener('resize', onWindowResize);
+  }, [measure]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -86,31 +106,36 @@ export default function FitScale({
     return () => observer.disconnect();
   }, [measure]);
 
+  // Until a size has really been worked out there is nothing to fit to - the content is drawn
+  // in the flow at its own size rather than inside a box of no width, so a measurement that has
+  // not landed yet can never leave the board clipped away to nothing
+  const measured = box.width > 0 && box.height > 0;
+
   return (
     <div
       ref={hostRef}
-      className={`relative flex items-center overflow-hidden ${
+      className={`relative flex items-center ${measured ? 'overflow-hidden' : ''} ${
         center ? 'justify-center' : 'justify-start'
       } ${className}`}
       style={style}
     >
       <div
-        style={{
+        style={measured ? {
           width: box.width * box.scale,
           height: box.height * box.scale,
           position: 'relative'
-        }}
+        } : undefined}
       >
         <div
           ref={innerRef}
-          style={{
+          style={measured ? {
             position: 'absolute',
             top: 0,
             left: 0,
             width: 'max-content',
             transform: `scale(${box.scale})`,
             transformOrigin: 'top left'
-          }}
+          } : undefined}
         >
           {children}
         </div>
