@@ -61,6 +61,8 @@ const DEFAULT_SETTINGS = {
   // How many lane pairs the venue has - a pair is two bowlers, so one pair means two arrows
   pairsInUse: 2,
   laneSideStart: 'left',
+  // Per pair overrides, written when an arrow is clicked on the board
+  laneSideStarts: {},
   showWinProbability: true,
   winProbabilityDecimals: false,
   // Left at Default, the band picks its own size for the format it sits on
@@ -1026,7 +1028,9 @@ export default function CustomizationPanel({ settings, onSettingsChange, matchFo
           <Label className="text-xs text-slate-500">Bowler #1 Starts On</Label>
           <Select
             value={settings.laneSideStart || 'left'}
-            onValueChange={(value) => updateSetting('laneSideStart', value)}
+            // Picking a side here sets every pair back to it, clearing the arrows clicked on
+            // the board itself
+            onValueChange={(value) => onSettingsChange({ ...settings, laneSideStart: value, laneSideStarts: {} })}
           >
             <SelectTrigger className="h-8 text-xs">
               <SelectValue />
