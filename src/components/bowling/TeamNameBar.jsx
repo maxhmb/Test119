@@ -103,7 +103,9 @@ export default function TeamNameBar({
             key={frameIndex}
             className="flex items-center justify-center"
             style={{
-              borderLeft: idx > 0 ? `${borderWidth}px solid transparent` : 'none',
+              // The number centres in the box the frame line leaves it, exactly like the score
+              // below it - the line is drawn in the score row, not here
+              paddingRight: idx === visibleFrames.length - 1 ? 0 : borderWidth,
               // Pinned rigid like the score rows below, so a squeezed board can never pull the
               // frame numbers out of line with the boxes underneath them
               flex: `0 0 ${frameWidth}px`,
