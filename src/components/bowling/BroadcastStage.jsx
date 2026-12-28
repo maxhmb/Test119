@@ -62,7 +62,9 @@ export default function BroadcastStage({
   }, [scale, hasHeader, hasFooter]);
 
   const wiping = phase === 'erase' || phase === 'reveal';
-  const measured = box.height > 0;
+  // A width of nothing is a stage mid measure, not a board one pixel wide - clipping to that
+  // would hide the whole broadcast until the next measurement came in
+  const measured = box.width > 0 && box.height > 0;
   // The bars are scaled with the broadcast, so the room they take is their own height at
   // that scale
   const headerRoom = hasHeader ? box.headerHeight * scale : 0;
