@@ -19,7 +19,8 @@ export default function BroadcastScoreRow({
   showTotal = false,
   totalScore = 0,
   handicap = 0,
-  pendingMark = false,
+  // How many marks are still waiting on their bonus balls - a double puts two pluses up
+  pendingMarks = 0,
   showWl = true,
   // A team's total shares one frame-wide box with the "+" that marks a game still open
   teamTotal = false,
@@ -40,7 +41,9 @@ export default function BroadcastScoreRow({
   // marks a game still open steps down until it fits inside that single cell. A head to head
   // total keeps the frame size - its own column is wide enough for it
   const totalSize = settings.frameScoreSize || settings.fontSize;
-  const totalText = totalScore == null ? '' : `${totalScore + handicap}${pendingMark ? '+' : ''}`;
+  // One "+" per mark still waiting on its bonus balls - a double reads "30++"
+  const markCount = Math.max(0, Number(pendingMarks) || 0);
+  const totalText = totalScore == null ? '' : `${totalScore + handicap}${'+'.repeat(Math.min(markCount, 3))}`;
   const fitChars = totalColumnWidth / (totalSize * 0.62);
   const totalFontSize = teamTotal && totalText.length > fitChars
     ? totalSize * (fitChars / totalText.length)
@@ -106,10 +109,16 @@ export default function BroadcastScoreRow({
     return isStrike ? (settings.strikeColor || '#ef4444') : (settings.spareColor || '#3b82f6');
   };
 
+  // Where every frame line falls, measured from the row's own left edge. They are drawn as one
+  // layer on top of the whole row rather than inside the boxes, so a filled strike or spare can
+  // never paint over a frame line - the lines are simply above the colour
+  const frameLines = visibleFrames.map((_, idx) => Math.round(nameColumnWidth - settings.borderWidth + idx * frameWidth));
+
   return (
     <div 
       className="flex"
       style={{
+        position: 'relative',
         backgroundColor: settings.backgroundColor,
         border: `${settings.borderWidth}px solid ${settings.borderColor}`,
         fontFamily: settings.fontFamily,
@@ -141,26 +150,44 @@ export default function BroadcastScoreRow({
               key={frameIndex}
               className="flex items-center justify-center"
               style={{
-                borderLeft: idx > 0 ? `${settings.borderWidth}px solid ${settings.borderColor}` : 'none',
+                // The colour and the frame line are drawn as layers of their own, so neither
+                // can ever paint over the other
+                position: 'relative',
                 // Pinned rigid, so an even box can never stretch or squeeze
                 flex: `0 0 ${frameWidth}px`,
                 width: `${frameWidth}px`,
                 maxWidth: `${frameWidth}px`,
-                // The separator is part of the cell, so every frame keeps the same width and
+                // The separator sits inside the cell, so every frame keeps the same width and
                 // the TOTAL box lines up with the TOTAL header above it
                 boxSizing: 'border-box',
                 overflow: 'hidden',
                 minHeight: cellHeight,
                 fontSize: `${settings.frameScoreSize || settings.fontSize}px`,
                 fontWeight: settings.frameScoreBold ? 'bold' : 'normal',
-                backgroundColor: highlight || undefined,
                 color: highlight ? '#ffffff' : settings.textColor
               }}
             >
+              {/* The mark's colour fills the whole box on the bottom layer, under the frame
+                  lines, so a filled box can never bleed over a border */}
+              {highlight && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: highlight,
+                    zIndex: 0
+                  }}
+                />
+              )}
               {/* A fresh key per value replays the fill animation whenever the box changes */}
               <span
                 key={String(display)}
                 style={{
+                  position: 'relative',
+                  zIndex: 1,
                   display: 'inline-block',
                   animation: scoreAnimation ? `${scoreAnimation} 0.4s ease-out` : undefined
                 }}
@@ -190,6 +217,42 @@ export default function BroadcastScoreRow({
           {totalText}
         </div>
       )}
+
+      {/* The frame lines, drawn once for the whole row and above everything else in it - the
+          colour of a filled box sits underneath them, so a mark can never cover a border */}
+      <div
+        aria-hidden="true"
+        style={{ position: 'absolute', inset: 0, pointerEvents: 'none', zIndex: 6 }}
+      >
+        {frameLines.map((left, idx) => (
+          <div
+            key={idx}
+            style={{
+              position: 'absolute',
+              top: `-${settings.borderWidth}px`,
+              bottom: `-${settings.borderWidth}px`,
+              left: `${left}px`,
+              // A border, not a filled strip: drawn the same way as the frame's own edges, so a
+              // vertical line is exactly as thick as a horizontal one
+              width: 0,
+              boxSizing: 'content-box',
+              borderLeft: `${settings.borderWidth}px solid ${settings.borderColor}`
+            }}
+          />
+        ))}
+        {/* The row's own outline, repainted on top so the colour can never bleed into it */}
+        <div
+          style={{
+            position: 'absolute',
+            top: `-${settings.borderWidth}px`,
+            left: `-${settings.borderWidth}px`,
+            right: `-${settings.borderWidth}px`,
+            bottom: `-${settings.borderWidth}px`,
+            border: `${settings.borderWidth}px solid ${settings.borderColor}`,
+            boxSizing: 'border-box'
+          }}
+        />
+      </div>
     </div>
   );
 }
