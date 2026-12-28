@@ -13,6 +13,9 @@ const textWidth = (text, size, weight, family) => {
   if (!text) return 0;
   if (!measureCanvas) measureCanvas = document.createElement('canvas');
   const ctx = measureCanvas.getContext('2d');
+  // A browser that will not hand out a drawing surface simply leaves the column at its own
+  // width - the board is never allowed to stop drawing over a measurement
+  if (!ctx) return 0;
   ctx.font = `${weight || 'normal'} ${size}px ${family || 'sans-serif'}`;
   return ctx.measureText(text).width;
 };
