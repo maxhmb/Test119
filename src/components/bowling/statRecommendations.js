@@ -270,13 +270,17 @@ export function getRecommendedStats(model, options = {}) {
     const beforeOf = (side) => {
       const known = previousBoards ? previousBoards[side.key] : undefined;
       if (known !== undefined) return known;
-      return side.key === thrower.key
-        ? totalBeforeLastBall(side.frames || [], boardTotal) + (side.handicap || 0)
-        : boardOf(side);
+      // Without a board from before the ball, only the side that threw it can be read off the
+      // sheet itself. The other side's old total is unknown - the lead is left alone rather
+      // than guessed at
+      if (!thrower || side.key !== thrower.key) return null;
+      return totalBeforeLastBall(side.frames || [], boardTotal) + (side.handicap || 0);
     };
     const leadBetween = (mine, theirs) => (mine === theirs ? null : (mine > theirs ? a : b));
 
-    const before = leadBetween(beforeOf(a), beforeOf(b));
+    const beforeA = beforeOf(a);
+    const beforeB = beforeOf(b);
+    const before = beforeA === null || beforeB === null ? null : leadBetween(beforeA, beforeB);
     const now = leadBetween(boardOf(a), boardOf(b));
 
     // Level on the board - no lead to speak of
@@ -434,13 +438,17 @@ export function getRecommendedStats(model, options = {}) {
 
   bowlers.forEach((bowler) => {
     const frame = bowler.lastFrameNumber;
+    // A first mark in the opening frames is at hand in the panel but never pushed to the
+    // broadcast by itself - it only goes out once the game is past its fifth frame
+    const autoShowFirstMark = frame > 5;
 
     if (bowler.lastMark === 'strike' && bowler.stats.strikes === 1) {
       add(
         `first-strike-${bowler.key}-${frame}`,
         88,
         statMessage('first-strike', { name: bowler.name }, `${bowler.key}-fs`),
-        [bowler.key]
+        [bowler.key],
+        autoShowFirstMark
       );
       if (gameStrikes === 1) {
         // One id for the whole game, so it can never be said a second time
@@ -448,7 +456,8 @@ export function getRecommendedStats(model, options = {}) {
           'first-strike-game',
           92,
           statMessage('first-strike-game', { name: bowler.name }, `${bowler.key}-fsg`),
-          [bowler.key]
+          [bowler.key],
+          autoShowFirstMark
         );
       }
     } else if (bowler.lastMark === 'spare' && bowler.stats.spares === 1) {
@@ -456,14 +465,16 @@ export function getRecommendedStats(model, options = {}) {
         `first-spare-${bowler.key}-${frame}`,
         86,
         statMessage('first-spare', { name: bowler.name }, `${bowler.key}-fp`),
-        [bowler.key]
+        [bowler.key],
+        autoShowFirstMark
       );
       if (gameSpares === 1) {
         add(
           'first-spare-game',
           90,
           statMessage('first-spare-game', { name: bowler.name }, `${bowler.key}-fpg`),
-          [bowler.key]
+          [bowler.key],
+          autoShowFirstMark
         );
       }
     }
@@ -629,11 +640,13 @@ export function getRecommendedStats(model, options = {}) {
     }
 
     if (bowler.stats.currentOpenStreak >= 3) {
+      // At hand in the panel, never pushed to the broadcast on its own
       add(
         `open-streak-${bowler.key}-${bowler.stats.currentOpenStreak}`,
         70,
         statMessage('open-streak', { name: bowler.name, n: bowler.stats.currentOpenStreak }, `${bowler.key}-${bowler.stats.currentOpenStreak}`),
-        [bowler.key]
+        [bowler.key],
+        false
       );
     }
 
