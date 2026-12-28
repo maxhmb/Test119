@@ -340,6 +340,18 @@ export function getWinProbabilities({ games = [], matchFormat, teamHandicaps = [
     })
   });
 
+  // How much of the simulation's reading to believe: a frame or two is a thin look at a bowler,
+  // so early on the odds are held near level and only lean on the sheets as they fill in. By
+  // the last frames the reading is taken as it is. The side that has bowled the least sets the
+  // pace, since the thinner of the two sheets is what the guess actually rests on
+  const confidence = (mineIndices, theirIndices) => {
+    const progressed = (indices) => (indices.length
+      ? Math.max(...indices.map((index) => sides[index]?.bowledFrames || 0))
+      : 0);
+    const least = Math.min(progressed(mineIndices), progressed(theirIndices));
+    return 0.3 + 0.7 * Math.min(1, least / FRAMES);
+  };
+
   // The odds of the first side finishing in front of the second
   const shareFor = (mineIndices, mineHandicap, theirIndices, theirHandicap) => {
     // Two sides on the same sheet are dead level - the same game either way, so the odds are
@@ -360,11 +372,15 @@ export function getWinProbabilities({ games = [], matchFormat, teamHandicaps = [
     const mineHcp = sideHandicapOf(mineIndices, mineHandicap);
     const theirHcp = sideHandicapOf(theirIndices, theirHandicap);
     const floor = Math.min(mineHcp, theirHcp);
+    const raw = shareOf(
+      sideTotals(mineIndices, mineHandicap, (mineHcp - floor) * priorShare(mineIndices)),
+      sideTotals(theirIndices, theirHandicap, (theirHcp - floor) * priorShare(theirIndices))
+    );
+    // Held towards level by however little has been bowled - a decided game still reads its
+    // own result, because a side that can no longer be caught settles below
+    const held = 0.5 + (raw - 0.5) * confidence(mineIndices, theirIndices);
     return settledShare(
-      shareOf(
-        sideTotals(mineIndices, mineHandicap, (mineHcp - floor) * priorShare(mineIndices)),
-        sideTotals(theirIndices, theirHandicap, (theirHcp - floor) * priorShare(theirIndices))
-      ),
+      held,
       sideBounds(mineIndices, mineHandicap),
       sideBounds(theirIndices, theirHandicap)
     );
