@@ -10,9 +10,12 @@ export default function TeamNameBar({
   settings,
   nameColumnWidth,
   frameWidth,
+  totalColumnWidth = null,
   visibleFrames,
   borderWidth
 }) {
+  // The TOTAL box keeps the width it reads best at, the same box a head to head board draws
+  const totalWidth = totalColumnWidth || frameWidth;
   const textAlign = settings.nameAlignment || 'left';
   // Each cell already carries its separator, so the strip is exactly as wide as the frames
   const framesWidth = visibleFrames.length * frameWidth;
@@ -119,14 +122,14 @@ export default function TeamNameBar({
         ))}
       </div>
 
-      {/* The TOTAL box stays the size of a frame and carries the column label - the team's
-          total is printed in the bottom corner box of this column, below the bar */}
+      {/* The TOTAL box carries the column label - the team's total is printed in the bottom
+          corner box of this column, below the bar */}
       {showTotal && (
         <div
           className="flex items-center justify-center"
           style={{
-            width: `${frameWidth}px`,
-            minWidth: `${frameWidth}px`,
+            width: `${totalWidth}px`,
+            minWidth: `${totalWidth}px`,
             boxSizing: 'border-box',
             overflow: 'hidden',
             whiteSpace: 'nowrap',
