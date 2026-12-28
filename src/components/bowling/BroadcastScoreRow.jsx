@@ -160,6 +160,11 @@ export default function BroadcastScoreRow({
                 // The separator sits inside the cell, so every frame keeps the same width and
                 // the TOTAL box lines up with the TOTAL header above it
                 boxSizing: 'border-box',
+                // The frame line is drawn inside the cell's right edge, so the box a score
+                // actually reads in is that much narrower - the score centres in that box, not
+                // in the whole cell. The last frame's right edge is the row's own border, which
+                // sits outside the cell, so it needs no allowance
+                paddingRight: idx === visibleFrames.length - 1 ? 0 : settings.borderWidth,
                 overflow: 'hidden',
                 minHeight: cellHeight,
                 fontSize: `${settings.frameScoreSize || settings.fontSize}px`,
