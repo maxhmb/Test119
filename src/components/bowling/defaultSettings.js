@@ -49,6 +49,9 @@ export const DEFAULT_SETTINGS = {
   // How many lane pairs the venue has - a pair is two bowlers, so one pair means two arrows
   pairsInUse: 2,
   laneSideStart: 'left',
+  // Per pair overrides, written when an arrow is clicked - the board's own starting side is the
+  // lane every pair opens on until its own arrow is clicked
+  laneSideStarts: {},
   showWinProbability: true,
   winProbabilityDecimals: false,
   // Left at Default, the band picks its own size for the format it sits on
