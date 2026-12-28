@@ -28,9 +28,9 @@ export default function TeamHandicapBar({
 
   return (
     <div
-      className="relative flex items-center gap-2 pl-4 w-full"
+      className="relative flex items-center w-full"
       style={{
-        minWidth: `${nameColumnWidth + framesWidth + 4}px`,
+        minWidth: `${nameColumnWidth + framesWidth}px`,
         borderTop: `${borderWidth + 2}px solid #334155`,
         borderLeft: '2px solid #94a3b8',
         borderRight: '2px solid #94a3b8',
@@ -48,37 +48,44 @@ export default function TeamHandicapBar({
           <GripVertical className="w-3 h-3" />
         </div>
       )}
-      {/* The name, W-L and HDCP sit together at the left end of the strip, across one line */}
-      <div data-cell-id={`t-${teamIndex}-name`} className="min-w-0" style={{ flex: 1 }}>
-        <Input
-          value={teamName}
-          onChange={(e) => onTeamNameChange?.(e.target.value)}
-          onKeyDown={handleKeyDown('teamName')}
-          placeholder="Team Name"
-          className="h-5 px-1 border-none shadow-none focus-visible:ring-0 bg-transparent placeholder:text-slate-300"
-          style={{ fontSize: '11px', fontWeight: 'bold', color: '#ffffff' }}
-        />
-      </div>
-      <div data-cell-id={`t-${teamIndex}-wl`} className="shrink-0">
-        <Input
-          value={wl}
-          onChange={(e) => onWlChange?.(e.target.value)}
-          onKeyDown={handleKeyDown('teamWl')}
-          placeholder="W-L"
-          className="h-5 w-16 px-1 border-none shadow-none focus-visible:ring-0 bg-transparent placeholder:text-slate-300"
-          style={{ fontSize: '11px', color: '#ffffff' }}
-        />
-      </div>
-      <div data-cell-id={`t-${teamIndex}-hdcp`} className="shrink-0">
-        <Input
-          value={value}
-          onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
-          onKeyDown={handleKeyDown('teamHdcp')}
-          placeholder="HDCP"
-          inputMode="numeric"
-          className="h-5 w-12 px-1 text-right border-none shadow-none focus-visible:ring-0 bg-transparent placeholder:text-slate-300"
-          style={{ fontSize: '11px', fontWeight: 'bold', color: '#ffffff' }}
-        />
+      {/* The name column takes every pixel the frames don't need, exactly like a bowler's row.
+          The W-L and HDCP boxes sit at its right end, so the name keeps the room the whole
+          column has instead of being squeezed by the two numbers beside it */}
+      <div
+        className="flex items-center overflow-hidden"
+        style={{ flex: 1, minWidth: `${nameColumnWidth}px`, paddingLeft: '16px' }}
+      >
+        <div data-cell-id={`t-${teamIndex}-name`} className="min-w-0" style={{ flex: 1 }}>
+          <Input
+            value={teamName}
+            onChange={(e) => onTeamNameChange?.(e.target.value)}
+            onKeyDown={handleKeyDown('teamName')}
+            placeholder="Team Name"
+            className="h-5 px-1 border-none shadow-none focus-visible:ring-0 bg-transparent placeholder:text-slate-300"
+            style={{ fontSize: '11px', fontWeight: 'bold', color: '#ffffff' }}
+          />
+        </div>
+        <div data-cell-id={`t-${teamIndex}-wl`} className="shrink-0" style={{ width: 34 }}>
+          <Input
+            value={wl}
+            onChange={(e) => onWlChange?.(e.target.value)}
+            onKeyDown={handleKeyDown('teamWl')}
+            placeholder="W-L"
+            className="h-5 px-1 border-none shadow-none focus-visible:ring-0 bg-transparent placeholder:text-slate-300"
+            style={{ fontSize: '11px', color: '#ffffff' }}
+          />
+        </div>
+        <div data-cell-id={`t-${teamIndex}-hdcp`} className="shrink-0" style={{ width: 44 }}>
+          <Input
+            value={value}
+            onChange={(e) => onChange(e.target.value.replace(/\D/g, ''))}
+            onKeyDown={handleKeyDown('teamHdcp')}
+            placeholder="HDCP"
+            inputMode="numeric"
+            className="h-5 px-1 text-right border-none shadow-none focus-visible:ring-0 bg-transparent placeholder:text-slate-300"
+            style={{ fontSize: '11px', fontWeight: 'bold', color: '#ffffff' }}
+          />
+        </div>
       </div>
       {/* In team play the frame numbers ride on this strip instead of a header row of their
           own, so the numbers sit right above the boxes they belong to and save a whole row */}
