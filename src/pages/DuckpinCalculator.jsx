@@ -25,7 +25,7 @@ import { setGameType, GAME_TYPE_OPTIONS, GAME_TYPES } from '@/components/bowling
 import { MATCH_FORMATS } from '@/components/bowling/matchFormats';
 import { getVisibleFrames } from '@/components/bowling/broadcastData';
 import { getLiveKey, loadLiveSession, saveLiveSession } from '@/lib/liveSession';
-import { loadDesk, saveDesk } from '@/lib/deskStorage';
+import { loadDesk, saveDesk } from '../lib/deskStorage.js';
 import { useIsMobile } from '@/hooks/use-mobile';
 
 // The default look and the match formats live in their own modules, so the live broadcast
