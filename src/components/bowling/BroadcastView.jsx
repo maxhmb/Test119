@@ -5,7 +5,7 @@ import TeamNameBar from './TeamNameBar';
 import { getHandicap } from './handicap';
 import { getPostedTotal, getPendingMarkPins, getPendingMarkCount } from './ScoreCalculator';
 import { TEAM_LAYOUTS } from './StatsCalculator';
-import { getLaneSides } from './laneSides';
+import { getLaneSides, getLanePairIndex } from './laneSides';
 import { fitNameColumnWidth } from './nameColumnFit';
 
 const BASE_FRAME_WIDTH = 56;
@@ -83,7 +83,10 @@ export default function BroadcastView({
   // The lane each bowler is up on - a small arrow ahead of the name says which side
   const laneSides = useMemo(
     () => getLaneSides(matchFormat, games, settings),
-    [matchFormat, games, settings.showLaneSide, settings.bowlingStyle, settings.laneSideStart, settings.simultaneousPlay, settings.pairsInUse]
+    [
+      matchFormat, games, settings.showLaneSide, settings.bowlingStyle, settings.laneSideStart,
+      settings.simultaneousPlay, settings.pairsInUse, settings.laneSideStarts
+    ]
   );
 
   // Team formats carry their own TOTAL box on the team's name bar, not a per-bowler column
@@ -264,7 +267,13 @@ export default function BroadcastView({
               }
               // The arrow belongs to the bowler on the approach and nobody else
               laneSide={upGameIndexes.includes(gameIndex) ? laneSides[gameIndex]?.[pIdx] : null}
-              onFlipLaneStart={onFlipLaneStart}
+              // The arrow flips the lane of the pair this bowler is on, so the other pair on
+              // the floor keeps its own lane
+              onFlipLaneStart={
+                onFlipLaneStart
+                  ? () => onFlipLaneStart(getLanePairIndex(matchFormat, games, settings, gameIndex))
+                  : null
+              }
             />
           </div>
         );
